@@ -33,7 +33,7 @@ stack. The original checkout remains untouched for rollback and comparison.
 | detailed boundary references | optional | small overlay checklists loaded only on trigger |
 | work packages and routing matrix | remove | 2–4 bounded steps and one writer |
 | orchestration/security ledgers | optional | concise YAML working state |
-| prompt budget validator | keep, simplify | word and catalog budget validator |
+| prompt budget validator | remove | structural validation remains; prompts are governed by workflow clarity rather than fixed word ceilings |
 | workflow reference validators | simplify | structure/link validator |
 | release/install validators | remove | no global installation mutation |
 | Codex-specific live evaluator | merge | harness-neutral scenario/result schema and scorer |

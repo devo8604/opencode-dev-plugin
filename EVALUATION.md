@@ -59,7 +59,7 @@ worse than baseline. Efficiency is judged only after correctness.
 
 ## Current result
 
-Verified now: source tests pass; simplified structure and prompt-budget tests
+Verified now: source tests pass; simplified structure and workflow validation
 are available and run locally. Not tested: a live Ollama/MLX model comparison.
 No exact model artifact or running inference endpoint was supplied, so this
 repository does not invent performance numbers. Use `evals/score.py` to validate
