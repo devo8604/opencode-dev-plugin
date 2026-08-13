@@ -22,7 +22,7 @@ every project. It preserves an existing `default_agent`; each workflow command
 explicitly uses the coordinator. Start OpenCode in a new project and run:
 
 ```text
-/bootstrap .
+/devo-bootstrap .
 ```
 
 The command performs the preview and installation from the current project.
@@ -53,7 +53,7 @@ outside the active project require an external-directory permission prompt.
 For planned work, use OpenCode's native todo list:
 
 ```text
-/plan Build a FastAPI task service with PostgreSQL, authentication, tests, and containers.
+/devo-plan Build a FastAPI task service with PostgreSQL, authentication, tests, and containers.
 ```
 
 The command inspects and plans without implementing. It records the first
@@ -62,7 +62,7 @@ milestone as 2–4 verifiable todo items in both native todos and durable root
 alone is not treated as identity. Then execute one item:
 
 ```text
-/implement Continue with the next pending todo only.
+/devo-implement Continue with the next pending todo only.
 ```
 
 The coordinator keeps exactly one item in progress and completes it only after
@@ -72,14 +72,14 @@ Trivial one-step work skips plan overhead.
 
 ## Test-driven development
 
-`/implement` uses TDD by default for executable code behavior. You can invoke
+`/devo-implement` uses TDD by default for executable code behavior. You can invoke
 the same single-behavior cycle directly:
 
 ```text
-/tdd Add per-IP rate limiting to the login endpoint.
+/devo-tdd Add per-IP rate limiting to the login endpoint.
 ```
 
-When a native plan exists, `/implement` or `/tdd` selects the next pending code
+When a native plan exists, `/devo-implement` or `/devo-tdd` selects the next pending code
 behavior, runs tester-owned RED, coder-owned minimum GREEN, and RECHECK, then
 completes only that plan item. Documentation, prose, and non-code configuration
 skip TDD. If no meaningful automated test exists, the coordinator records why
@@ -105,14 +105,14 @@ inside those paths. Markdown and other documentation never count as tests.
 From this toolkit directory, preview the installation:
 
 ```bash
-python3 scripts/bootstrap.py "$HOME/dev/my-project" --dry-run
+python3 scripts/devo-bootstrap.py "$HOME/dev/my-project" --dry-run
 ```
 
 The preview lists files to create, files already current, config and guidance
 merges, and conflicts. If it is safe, install:
 
 ```bash
-python3 scripts/bootstrap.py "$HOME/dev/my-project"
+python3 scripts/devo-bootstrap.py "$HOME/dev/my-project"
 ```
 
 The bootstrapper:
@@ -134,7 +134,7 @@ assets. It does not wholesale replace `AGENTS.md` or `opencode.json`.
 You can also start OpenCode in this toolkit and use:
 
 ```text
-/bootstrap $HOME/dev/my-project
+/devo-bootstrap $HOME/dev/my-project
 ```
 
 The command runs the same dry-run-first workflow.
@@ -181,7 +181,7 @@ triggers match the task.
 ### Fix a bug
 
 ```text
-/fix The formatter drops the final character for an empty suffix.
+/devo-fix The formatter drops the final character for an empty suffix.
 ```
 
 Expected output: a localized change, targeted regression check, diff review,
@@ -190,7 +190,7 @@ and actual result. If reproduction is unavailable, the agent says so.
 ### Implement a feature
 
 ```text
-/implement Add rate limiting to this FastAPI service.
+/devo-implement Add rate limiting to this FastAPI service.
 ```
 
 The coordinator should classify this as medium, load API/data and security
@@ -199,16 +199,16 @@ skills, then implement and verify bounded steps.
 ### Plan before implementation
 
 ```text
-/plan Design and plan the requested service. Do not implement it yet.
+/devo-plan Design and plan the requested service. Do not implement it yet.
 ```
 
-This creates session-native todos for the current milestone. Use `/implement`
+This creates session-native todos for the current milestone. Use `/devo-implement`
 in later turns to consume one pending item at a time.
 
 ### Review code
 
 ```text
-/review Review the current diff against the issue acceptance criteria.
+/devo-review Review the current diff against the issue acceptance criteria.
 ```
 
 Review is read-only unless you separately ask to address findings. It reports
@@ -217,7 +217,7 @@ concrete findings first, or scope and limitations when none survive.
 ### Debug failing tests
 
 ```text
-/debug pytest tests/integration/test_sync.py fails after the cache change.
+/devo-debug pytest tests/integration/test_sync.py fails after the cache change.
 ```
 
 Debugging establishes the exact failure, tests one hypothesis at a time, and
@@ -226,7 +226,7 @@ does not edit unless the request also asks for a fix.
 ### Review security
 
 ```text
-/security Review the upload endpoint for path traversal and authorization bugs.
+/devo-security Review the upload endpoint for path traversal and authorization bugs.
 ```
 
 The security overlay traces attacker-controlled sources to sensitive sinks.
@@ -235,7 +235,7 @@ It does not scan live targets, access secrets, or claim compliance.
 ### Implement for AWS GovCloud
 
 ```text
-/govcloud Add the S3 policy for the us-gov-west-1 deployment.
+/devo-govcloud Add the S3 policy for the us-gov-west-1 deployment.
 ```
 
 The workflow verifies partition, Region, ARN, endpoint, and service assumptions

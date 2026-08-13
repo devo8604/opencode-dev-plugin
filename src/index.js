@@ -50,7 +50,7 @@ function body(path) {
 
 function commandTemplate(name) {
   const prompt = body(join(ROOT, ".opencode", "commands", `${name}.md`));
-  if (name !== "bootstrap") return prompt;
+  if (name !== "devo-bootstrap") return prompt;
   const script = join(ROOT, "scripts", "bootstrap.py");
   return `${prompt}\n\nToolkit bootstrap script: ${script}\nAlways run a dry-run first. If it has no conflicts, run the same command without --dry-run. The project being bootstrapped is the current OpenCode project unless the user supplies another path.`;
 }
@@ -100,16 +100,16 @@ const AGENTS = {
 };
 
 const COMMAND_DESCRIPTIONS = {
-  bootstrap: "Safely bootstrap the local engineering workflow into the current project.",
+  "devo-bootstrap": "Safely bootstrap the local engineering workflow into the current project.",
   "devo-plugin-help": "Show a practical overview of the local engineering plugin and how to use it.",
-  debug: "Diagnose failing tests or unclear behavior before changing code.",
-  fix: "Fix a localized bug with targeted verification.",
-  govcloud: "Implement or review AWS GovCloud work with partition checks.",
-  implement: "Implement a feature in bounded verified steps.",
-  plan: "Inspect the project and create bounded native todos without implementing.",
-  review: "Review a change from a narrow fresh-context evidence bundle.",
-  security: "Review scoped code for concrete security failure paths.",
-  tdd: "Implement one code behavior with enforced tester/coder ownership and RED-GREEN-RECHECK.",
+  "devo-debug": "Diagnose failing tests or unclear behavior before changing code.",
+  "devo-fix": "Fix a localized bug with targeted verification.",
+  "devo-govcloud": "Implement or review AWS GovCloud work with partition checks.",
+  "devo-implement": "Implement a feature in bounded verified steps.",
+  "devo-plan": "Inspect the project and create bounded native todos without implementing.",
+  "devo-review": "Review a change from a narrow fresh-context evidence bundle.",
+  "devo-security": "Review scoped code for concrete security failure paths.",
+  "devo-tdd": "Implement one code behavior with enforced tester/coder ownership and RED-GREEN-RECHECK.",
 };
 
 const LocalEngineeringPlugin = async () => ({

@@ -62,17 +62,19 @@ console.log(JSON.stringify(config));
         self.assertEqual(config["agent"]["reviewer"]["permission"]["todowrite"], "deny")
         self.assertEqual(config["agent"]["tdd-tester"]["permission"]["bash"], "deny")
         self.assertEqual(config["agent"]["tdd-coder"]["permission"]["bash"], "deny")
-        self.assertIn("bootstrap", config["command"])
-        self.assertEqual(config["command"]["bootstrap"]["agent"], "coordinator")
-        self.assertIn("scripts/bootstrap.py", config["command"]["bootstrap"]["template"])
+        self.assertIn("devo-bootstrap", config["command"])
+        self.assertEqual(config["command"]["devo-bootstrap"]["agent"], "coordinator")
+        self.assertIn("scripts/bootstrap.py", config["command"]["devo-bootstrap"]["template"])
         self.assertIn("devo-plugin-help", config["command"])
         self.assertEqual(config["command"]["devo-plugin-help"]["subtask"], False)
         self.assertIn("complete project plan", config["command"]["devo-plugin-help"]["template"])
-        self.assertIn("plan", config["command"])
-        self.assertIn("native todo list", config["command"]["plan"]["template"])
-        self.assertIn("next pending item", config["command"]["implement"]["template"])
-        self.assertIn("tdd", config["command"])
-        self.assertIn("tdd-tester", config["command"]["tdd"]["template"])
+        self.assertIn("devo-plan", config["command"])
+        self.assertIn("native todo list", config["command"]["devo-plan"]["template"])
+        self.assertIn("next pending item", config["command"]["devo-implement"]["template"])
+        self.assertIn("devo-tdd", config["command"])
+        self.assertIn("tdd-tester", config["command"]["devo-tdd"]["template"])
+        for old_name in ["bootstrap", "debug", "fix", "govcloud", "implement", "plan", "review", "security", "tdd"]:
+            self.assertNotIn(old_name, config["command"])
 
     def test_plugin_registers_bounded_document_extraction_tool(self):
         script = """
@@ -162,8 +164,8 @@ console.log(JSON.stringify(results));
     def test_dependency_versions_require_current_primary_evidence(self):
         coordinator = (ROOT / ".opencode/agents/coordinator.md").read_text()
         research = (ROOT / ".opencode/skills/research-current-docs/SKILL.md").read_text()
-        plan = (ROOT / ".opencode/commands/plan.md").read_text()
-        implement = (ROOT / ".opencode/commands/implement.md").read_text()
+        plan = (ROOT / ".opencode/commands/devo-plan.md").read_text()
+        implement = (ROOT / ".opencode/commands/devo-implement.md").read_text()
         self.assertIn("Treat model memory as a lead, never evidence", coordinator)
         self.assertIn("newest compatible stable", coordinator)
         self.assertIn("officially designated LTS", research)
@@ -173,10 +175,10 @@ console.log(JSON.stringify(results));
         self.assertIn("confirm the plan's version evidence", implement)
 
     def test_implement_routes_code_behavior_through_tdd_plan_item(self):
-        implement = (ROOT / ".opencode/commands/implement.md").read_text()
-        tdd_command = (ROOT / ".opencode/commands/tdd.md").read_text()
+        implement = (ROOT / ".opencode/commands/devo-implement.md").read_text()
+        tdd_command = (ROOT / ".opencode/commands/devo-tdd.md").read_text()
         tdd_skill = (ROOT / ".opencode/skills/tdd/SKILL.md").read_text()
-        plan = (ROOT / ".opencode/commands/plan.md").read_text()
+        plan = (ROOT / ".opencode/commands/devo-plan.md").read_text()
         self.assertIn("changes executable code behavior", implement)
         self.assertIn("tester-owned RED", implement)
         self.assertIn("no meaningful automated test", implement)
@@ -244,9 +246,9 @@ console.log(JSON.stringify(results));
             self.assertEqual(json.loads(installed.stdout)["plan"], "preserved")
 
     def test_plan_commands_require_content_identity_and_verified_updates(self):
-        plan = (ROOT / ".opencode/commands/plan.md").read_text()
-        implement = (ROOT / ".opencode/commands/implement.md").read_text()
-        tdd = (ROOT / ".opencode/commands/tdd.md").read_text()
+        plan = (ROOT / ".opencode/commands/devo-plan.md").read_text()
+        implement = (ROOT / ".opencode/commands/devo-implement.md").read_text()
+        tdd = (ROOT / ".opencode/commands/devo-tdd.md").read_text()
         self.assertIn("filename alone is not identity", plan)
         self.assertIn("Plan ID", implement)
         self.assertIn("exact command and result", implement)

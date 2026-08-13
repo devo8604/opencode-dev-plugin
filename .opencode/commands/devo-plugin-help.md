@@ -14,15 +14,15 @@ Cover:
 2. Task sizes: small uses inspect/implement/verify; medium uses a 2–4 step plan;
    large becomes independently verifiable small units.
 3. Commands with one-line examples:
-   - `/bootstrap .` installs project-local assets from the globally loaded plugin.
-   - `/fix <bug>` makes a localized verified repair.
-   - `/implement <feature>` delivers the next bounded step, using TDD for code behavior.
-   - `/plan <project or feature>` creates durable `PLAN.md` plus native todos.
-   - `/debug <failure>` proves root cause before repair.
-   - `/review <scope>` performs a narrow read-only review.
-   - `/security <scope>` traces concrete security failure paths.
-   - `/govcloud <request>` handles partition-aware AWS work.
-   - `/tdd <behavior>` uses enforced tester/coder RED-GREEN-RECHECK for code.
+   - `/devo-bootstrap .` installs project-local assets from the globally loaded plugin.
+   - `/devo-fix <bug>` makes a localized verified repair.
+   - `/devo-implement <feature>` delivers the next bounded step, using TDD for code behavior.
+   - `/devo-plan <project or feature>` creates durable `PLAN.md` plus native todos.
+   - `/devo-debug <failure>` proves root cause before repair.
+   - `/devo-review <scope>` performs a narrow read-only review.
+   - `/devo-security <scope>` traces concrete security failure paths.
+   - `/devo-govcloud <request>` handles partition-aware AWS work.
+   - `/devo-tdd <behavior>` uses enforced tester/coder RED-GREEN-RECHECK for code.
    - `/devo-plugin-help` shows this guide.
 4. Agents: coordinator is the primary coder; reviewer is fresh-context and
    read-only; worker is optional and bounded; TDD tester owns executable tests
@@ -31,8 +31,8 @@ Cover:
 5. On-demand skills: core workflow, debug, review, architecture, security,
    AWS/GovCloud, API/data, DevSecOps/containers, AI/ML/MCP, docs/testing, and
    current-documentation research.
-6. New-project sequence: start OpenCode in the project, run `/bootstrap .`,
-   restart if skills do not refresh, run `/plan <goal>`, then use `/implement`
+6. New-project sequence: start OpenCode in the project, run `/devo-bootstrap .`,
+   restart if skills do not refresh, run `/devo-plan <goal>`, then use `/devo-implement`
    to execute only the next pending todo per turn.
 7. Native todos: medium and large work keeps one item in progress and marks it
    complete only after verification. Root `PLAN.md`, identified by its schema
