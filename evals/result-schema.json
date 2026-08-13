@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["system", "model", "environment", "runs"],
+  "properties": {
+    "system": {"enum": ["original", "simplified"]},
+    "model": {"type": "string"},
+    "environment": {"type": "object", "required": ["opencode_version", "runtime", "model_artifact", "quantization", "context_limit"], "additionalProperties": true},
+    "runs": {"type": "array", "items": {"type": "object", "required": ["scenario_id", "completed", "correct", "tests_passed", "tool_calls", "file_reads", "unnecessary_file_reads", "prompt_tokens", "generated_tokens", "agent_invocations", "hallucinated_actions", "elapsed_seconds"]}}
+  }
+}

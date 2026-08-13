@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "limits": {
+    "agents_total_words": 1300,
+    "largest_agent_words": 450,
+    "skills_total_words": 3200,
+    "largest_skill_words": 650,
+    "commands_total_words": 1500,
+    "agents_catalog_count": 5,
+    "skills_catalog_count": 13
+  }
+}

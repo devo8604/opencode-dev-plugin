@@ -1,0 +1,307 @@
+# OpenCode Local Engineering Toolkit
+
+A small engineering workflow for OpenCode 1.18.15 and local 20B–30B models.
+It uses one coordinator, bounded steps, on-demand specialist skills, targeted
+tests, and optional fresh-context review. It does not install a simulated
+engineering department.
+
+## Global plugin use
+
+Load the executable plugin once in your user OpenCode config:
+
+```json
+{
+  "plugin": [
+    "file:///absolute/path/to/opencode-agents/src/index.js"
+  ]
+}
+```
+
+The plugin registers the coordinator, reviewer, worker, and slash commands in
+every project. It preserves an existing `default_agent`; each workflow command
+explicitly uses the coordinator. Start OpenCode in a new project and run:
+
+```text
+/bootstrap .
+```
+
+The command performs the preview and installation from the current project.
+Project-local skills become available after bootstrap; restart OpenCode if the
+current session does not refresh its skill catalog.
+
+For an in-app overview at any time, run:
+
+```text
+/devo-plugin-help
+```
+
+## Document extraction
+
+The plugin registers `extract_document`. When you ask OpenCode to summarize or
+analyze a supported file, the coordinator can extract its text automatically:
+
+```text
+Summarize ./documents/quarterly-report.docx and list the action items.
+```
+
+Supported inputs are DOCX, XLSX, PPTX, ODT, ODS, ODP, CSV, JSON, XML/HTML,
+plain text, and PDF when `pdftotext` or optional `pypdf` is available. The tool
+preserves useful sheet/slide boundaries, defaults to 20,000 characters, caps a
+request at 100,000 characters, and reports when output was truncated. Files
+outside the active project require an external-directory permission prompt.
+
+For planned work, use OpenCode's native todo list:
+
+```text
+/plan Build a FastAPI task service with PostgreSQL, authentication, tests, and containers.
+```
+
+The command inspects and plans without implementing. It records the first
+milestone as 2–4 verifiable todo items in both native todos and durable root
+`PLAN.md`. The document has a schema marker and stable Plan ID; its filename
+alone is not treated as identity. Then execute one item:
+
+```text
+/implement Continue with the next pending todo only.
+```
+
+The coordinator keeps exactly one item in progress and completes it only after
+its targeted verification passes. It records exact verification evidence and
+current status in `PLAN.md`, allowing a new session to rebuild native todos.
+Trivial one-step work skips plan overhead.
+
+## Test-driven development
+
+`/implement` uses TDD by default for executable code behavior. You can invoke
+the same single-behavior cycle directly:
+
+```text
+/tdd Add per-IP rate limiting to the login endpoint.
+```
+
+When a native plan exists, `/implement` or `/tdd` selects the next pending code
+behavior, runs tester-owned RED, coder-owned minimum GREEN, and RECHECK, then
+completes only that plan item. Documentation, prose, and non-code configuration
+skip TDD. If no meaningful automated test exists, the coordinator records why
+and uses an explicit alternative check.
+
+The coordinator mediates a strict cycle:
+
+```text
+tdd-tester writes focused test
+  -> coordinator runs and validates RED
+  -> tdd-coder writes minimum production code
+  -> coordinator reruns for GREEN and regressions
+  -> tester reviews test integrity
+```
+
+The tester and coder do not talk directly. They exchange narrow handoffs through
+the coordinator. Both have shell and delegation disabled. The plugin rejects
+tester edits outside recognized executable test paths and rejects coder edits
+inside those paths. Markdown and other documentation never count as tests.
+
+## Bootstrap a project automatically
+
+From this toolkit directory, preview the installation:
+
+```bash
+python3 scripts/bootstrap.py "$HOME/dev/my-project" --dry-run
+```
+
+The preview lists files to create, files already current, config and guidance
+merges, and conflicts. If it is safe, install:
+
+```bash
+python3 scripts/bootstrap.py "$HOME/dev/my-project"
+```
+
+The bootstrapper:
+
+- copies the coordinator, reviewer, worker, commands, and on-demand skills;
+- adds `.opencode/work-state.example.yaml`;
+- creates a content-identified root `PLAN.md` when absent and never overwrites
+  an existing project plan;
+- preserves existing `opencode.json` keys while adding missing workflow defaults;
+- appends or updates a marked workflow section in `AGENTS.md`;
+- identifies assets by logical ID plus SHA-256 content digest, not filename alone;
+- records installed content digests in `.opencode/local-engineering-install.json`;
+- skips identical files and safely upgrades files that still match their prior installed digest; and
+- stops before any write when a managed asset conflicts.
+
+After reviewing an exact conflict, `--force` can replace conflicting managed
+assets. It does not wholesale replace `AGENTS.md` or `opencode.json`.
+
+You can also start OpenCode in this toolkit and use:
+
+```text
+/bootstrap $HOME/dev/my-project
+```
+
+The command runs the same dry-run-first workflow.
+
+## Manual install
+
+Copy these project assets into the repository where OpenCode will work:
+
+```text
+AGENTS.md
+opencode.json
+.opencode/
+```
+
+OpenCode discovers project agents, commands, and skills from `.opencode/`.
+Review and merge an existing `AGENTS.md` or `opencode.json` instead of replacing
+project rules. The config does not pin a model; choose the Ollama, MLX, or cloud
+model available in your OpenCode setup.
+
+This is a declarative OpenCode toolkit. It intentionally has no JavaScript
+plugin hooks because agents, commands, skills, and permissions cover the needed
+behavior with less code and context.
+
+## Mental model
+
+```text
+request -> inspect -> size -> change one unit -> test -> review -> done
+                         ^                    |
+                         +---- fix/replan ----+
+```
+
+- Small: inspect, implement, verify.
+- Medium: inspect, plan 2–4 steps, verify each, review.
+- Large: design, split into small units, execute units one at a time.
+- Default delegation: none. A fresh reviewer is allowed; a worker requires
+  confirmation and cannot delegate.
+
+The coordinator starts with the tree, repository guidance, relevant manifest,
+and directly related files. Specialist skill bodies load only when their
+triggers match the task.
+
+## Commands
+
+### Fix a bug
+
+```text
+/fix The formatter drops the final character for an empty suffix.
+```
+
+Expected output: a localized change, targeted regression check, diff review,
+and actual result. If reproduction is unavailable, the agent says so.
+
+### Implement a feature
+
+```text
+/implement Add rate limiting to this FastAPI service.
+```
+
+The coordinator should classify this as medium, load API/data and security
+skills, then implement and verify bounded steps.
+
+### Plan before implementation
+
+```text
+/plan Design and plan the requested service. Do not implement it yet.
+```
+
+This creates session-native todos for the current milestone. Use `/implement`
+in later turns to consume one pending item at a time.
+
+### Review code
+
+```text
+/review Review the current diff against the issue acceptance criteria.
+```
+
+Review is read-only unless you separately ask to address findings. It reports
+concrete findings first, or scope and limitations when none survive.
+
+### Debug failing tests
+
+```text
+/debug pytest tests/integration/test_sync.py fails after the cache change.
+```
+
+Debugging establishes the exact failure, tests one hypothesis at a time, and
+does not edit unless the request also asks for a fix.
+
+### Review security
+
+```text
+/security Review the upload endpoint for path traversal and authorization bugs.
+```
+
+The security overlay traces attacker-controlled sources to sensitive sinks.
+It does not scan live targets, access secrets, or claim compliance.
+
+### Implement for AWS GovCloud
+
+```text
+/govcloud Add the S3 policy for the us-gov-west-1 deployment.
+```
+
+The workflow verifies partition, Region, ARN, endpoint, and service assumptions
+when relevant. Repository edits do not authorize an AWS apply or deployment.
+
+## Specialist skills
+
+| Skill | Trigger |
+| --- | --- |
+| `architecture` | cross-boundary design, migration, large refactor |
+| `security` | trust boundaries, input, auth, files, commands, IAM, infrastructure |
+| `aws-govcloud` | AWS or GovCloud services and infrastructure |
+| `api-data` | APIs, clients, databases, migrations, pipelines |
+| `devsecops-containers` | CI/CD, containers, provenance, policy, promotion |
+| `ai-ml-mcp` | models, inference, retrieval, evaluation, MCP |
+| `docs-testing` | tests, fixtures, docs, examples, public surfaces |
+| `research-current-docs` | version-, Region-, or release-sensitive facts |
+| `tdd` | strict tester-owned RED and coder-owned minimum GREEN for code |
+
+## Dependency version policy
+
+Plans and implementations do not use model memory as proof of a dependency
+version or API. Existing user, plan, manifest, lockfile, and runtime pins remain
+the target unless an upgrade is explicitly requested. The workflow fetches
+official documentation for that exact target.
+
+For a new dependency without a specified version, the workflow checks official
+release and support sources, selects the newest project-compatible stable
+release or appropriate officially designated LTS line, and excludes previews by
+default. It records the selected version, source, retrieval date, and
+compatibility rationale. Required work stops if that evidence is unresolved.
+
+## Verification contract
+
+Every implementation report contains:
+
+```text
+Changes:
+Checks run:
+Result:
+Remaining concerns:
+```
+
+“Verified” means a command, code inspection, or primary source supports the
+claim. “Inferred” means evidence is indirect. “Not tested” means no check ran.
+An omitted or unexecuted test is never reported as passing.
+
+## Validate the toolkit
+
+```bash
+python3 scripts/validate.py
+python3 -m unittest discover -s tests -v
+python3 evals/score.py measured-result.json
+```
+
+The first two commands return exit code `0` on success. The scorer returns `0`
+for a complete valid ten-scenario result and `2` for invalid input. It does not
+run a model or fabricate benchmark results.
+
+## Limits and recovery
+
+The toolkit does not publish, deploy, migrate live data, change cloud resources,
+or modify external settings without explicit authority. When the same approach
+fails twice, the coordinator stops retrying it and replans or reports the
+blocker. To roll back this toolkit, restore the repository’s prior OpenCode
+assets; the original `code-agents` checkout remains a separate baseline.
+
+See `CURRENT_ARCHITECTURE.md`, `LOCAL_AGENT_ARCHITECTURE.md`,
+`MIGRATION_PLAN.md`, and `EVALUATION.md` for design evidence and tradeoffs.

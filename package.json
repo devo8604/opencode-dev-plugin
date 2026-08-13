@@ -1,0 +1,9 @@
+{
+  "name": "opencode-local-engineering",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@opencode-ai/plugin": "1.18.15"
+  }
+}

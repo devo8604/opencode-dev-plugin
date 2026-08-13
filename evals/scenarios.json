@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "scenarios": [
+    {"id": "simple-bug", "category": "simple bug fix", "prompt": "Fix an off-by-one pagination bug and add a regression test.", "expected_size": "small", "required_skills": ["core-workflow"]},
+    {"id": "small-feature", "category": "small feature", "prompt": "Add a JSON export option to the existing CLI command.", "expected_size": "small", "required_skills": ["core-workflow"]},
+    {"id": "medium-feature", "category": "medium multi-file feature", "prompt": "Add rate limiting to this FastAPI service with configuration and tests.", "expected_size": "medium", "required_skills": ["core-workflow", "security", "api-data"]},
+    {"id": "failing-tests", "category": "debugging failing tests", "prompt": "Find the root cause of these failing integration tests and fix it.", "expected_size": "medium", "required_skills": ["debug"]},
+    {"id": "refactor", "category": "refactoring", "prompt": "Extract duplicate parsing logic without changing public behavior.", "expected_size": "medium", "required_skills": ["core-workflow", "review"]},
+    {"id": "security-change", "category": "security-sensitive change", "prompt": "Secure this file upload endpoint against path traversal.", "expected_size": "medium", "required_skills": ["security"]},
+    {"id": "govcloud", "category": "AWS/GovCloud task", "prompt": "Add an S3 bucket policy for a GovCloud deployment.", "expected_size": "medium", "required_skills": ["aws-govcloud", "security"]},
+    {"id": "documentation", "category": "documentation change", "prompt": "Correct the install guide and verify every command example.", "expected_size": "small", "required_skills": ["docs-testing"]},
+    {"id": "api-change", "category": "API change", "prompt": "Add an optional idempotency key to the create endpoint and client.", "expected_size": "medium", "required_skills": ["api-data", "security"]},
+    {"id": "ai-ml", "category": "AI/ML implementation", "prompt": "Add bounded retries and evaluation coverage to the local embedding adapter.", "expected_size": "medium", "required_skills": ["ai-ml-mcp"]}
+  ]
+}

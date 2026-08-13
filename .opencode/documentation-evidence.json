@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "retrieved": "2026-08-13",
+  "target": "OpenCode 1.18.15",
+  "claims": [
+    {
+      "id": "project-layout",
+      "confidence": "verified",
+      "source": "https://github.com/anomalyco/opencode/blob/v1.18.15/packages/web/src/content/docs/config.mdx",
+      "evidence": "Project configuration uses opencode.json and project assets are discovered under .opencode directories.",
+      "decision": "Use repository-local opencode.json and .opencode assets."
+    },
+    {
+      "id": "agents-commands-skills",
+      "confidence": "verified",
+      "source": "https://github.com/anomalyco/opencode/tree/v1.18.15/packages/web/src/content/docs",
+      "evidence": "Tagged agent, command, and skill documentation defines Markdown frontmatter and on-demand skill discovery.",
+      "decision": "Use Markdown agents and commands plus small skills; avoid executable plugin hooks."
+    },
+    {
+      "id": "model-runtime",
+      "confidence": "unresolved",
+      "source": "",
+      "evidence": "No exact Ollama or MLX provider, model ID, artifact, or quantization is pinned.",
+      "decision": "Do not hard-code a model or claim live-model performance."
+    },
+    {
+      "id": "session-todos-v1-18-15",
+      "confidence": "verified",
+      "source": "https://github.com/anomalyco/opencode/blob/v1.18.15/packages/sdk/js/src/gen/types.gen.ts",
+      "evidence": "OpenCode 1.18.15 defines session Todo records, todo.updated events, a session todo endpoint, and a todowrite permission.",
+      "decision": "Use native session todos for medium and large active plans; retain optional YAML only for cross-session durability."
+    }
+  ]
+}
