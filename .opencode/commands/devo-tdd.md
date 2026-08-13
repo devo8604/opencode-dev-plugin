@@ -17,8 +17,9 @@ RED, GREEN, regression, and integrity-review evidence under the item, check off
 only that item, and update current state. Preserve the Plan ID. Filename alone
 does not establish plan identity.
 
-For one behavior, create native RED, GREEN, and RECHECK todos. Delegate test
-authoring to `tdd-tester`; run and validate the focused RED yourself; delegate
+Keep the selected stable plan item as the single in-progress native todo; RED,
+GREEN, and RECHECK are evidence stages under that item, not separate todos.
+Delegate test authoring to `tdd-tester`; run and validate the focused RED yourself; delegate
 the minimum production change to `tdd-coder`; rerun the same test; run nearby
 regressions; inspect the diff; then ask the tester for a read-only integrity
 review. Tester and coder communicate only through your structured handoffs.

@@ -15,8 +15,8 @@ prose, examples, formatting-only docs, or other non-code artifacts.
    single behavior. Resolve required dependency-version evidence through
    `core-workflow` before writing a test.
 2. Coordinator inspects the behavior and finds the focused test command. Keep
-   the selected plan item in progress and track `RED`, `GREEN`, and `RECHECK`
-   as its bounded cycle.
+   the selected stable plan item as the single in-progress native todo. Track
+   `RED`, `GREEN`, and `RECHECK` as evidence stages, not separate todos.
 3. Send the tester only the behavior, criteria, relevant code, and test
    conventions. The tester writes one focused code test and returns a handoff.
 4. Coordinator runs that exact test. Valid RED is a failure caused by the

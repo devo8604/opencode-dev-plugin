@@ -18,6 +18,26 @@ it only when its content contains `<!-- devo-plan-schema: 1 -->` and a nonempty
 decisions, dependency evidence, milestones, acceptance, verification, delivery
 mode, and current state. Reconcile native todos from the current milestone.
 Never erase user-authored content or mark implementation complete.
+Every item MUST use `- [ ] [stable-id] Title` plus Acceptance, Verification,
+Delivery, Evidence, and Blocked fields. After writing the plan, call
+`devo_plan_state`; if valid, replace native todos exactly with its `todos`
+payload. Do not merge or preserve todos from an older session. Use this exact
+shape (field bullets are preferred, but the parser also accepts indented fields
+without bullets):
+
+```text
+### M1 — Milestone
+- [ ] [M1-01] Bounded outcome
+  - Acceptance: Observable result.
+  - Verification: Exact test or check.
+  - Delivery: TDD
+  - Evidence: Not run.
+  - Blocked: No.
+```
+
+Delivery is `TDD` for testable code and `direct` for other work. If validation
+fails, make one repair from the returned `format_example`, validate once more,
+then stop and report any remaining error. Never repeat an unchanged rewrite.
 
 For every version-sensitive dependency, load `research-current-docs`. Preserve
 explicit and repository pins and use exact-version documentation. For a new

@@ -64,7 +64,8 @@ console.log(JSON.stringify(config));
         self.assertEqual(config["agent"]["tdd-coder"]["permission"]["bash"], "deny")
         self.assertIn("devo-bootstrap", config["command"])
         self.assertEqual(config["command"]["devo-bootstrap"]["agent"], "coordinator")
-        self.assertIn("scripts/bootstrap.py", config["command"]["devo-bootstrap"]["template"])
+        self.assertIn("devo_bootstrap_project", config["command"]["devo-bootstrap"]["template"])
+        self.assertNotIn("Toolkit bootstrap script:", config["command"]["devo-bootstrap"]["template"])
         self.assertIn("devo-plugin-help", config["command"])
         self.assertEqual(config["command"]["devo-plugin-help"]["subtask"], False)
         self.assertIn("complete project plan", config["command"]["devo-plugin-help"]["template"])
@@ -73,6 +74,7 @@ console.log(JSON.stringify(config));
         self.assertIn("next pending item", config["command"]["devo-implement"]["template"])
         self.assertIn("devo-tdd", config["command"])
         self.assertIn("tdd-tester", config["command"]["devo-tdd"]["template"])
+        self.assertIn("devo-status", config["command"])
         for old_name in ["bootstrap", "debug", "fix", "govcloud", "implement", "plan", "review", "security", "tdd"]:
             self.assertNotIn(old_name, config["command"])
 
@@ -89,6 +91,102 @@ console.log(JSON.stringify({description: definition.description, hasExecute: typ
         self.assertTrue(result["hasExecute"])
         self.assertIn("DOCX", result["description"])
         self.assertIn("truncation", result["description"])
+
+    def test_bootstrap_tool_defaults_to_active_project_without_script_discovery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = f"""
+import plugin from './src/index.js';
+const hooks = await plugin({{ directory: {json.dumps(tmp)} }});
+const definition = hooks.tool.devo_bootstrap_project;
+const result = await definition.execute(
+  {{ target: '.', action: 'preview', force: false }},
+  {{ directory: {json.dumps(tmp)}, abort: new AbortController().signal, ask: async () => {{}}, metadata: () => {{}} }}
+);
+console.log(result.output);
+"""
+            proc = subprocess.run(["node", "--input-type=module", "--eval", script], cwd=ROOT, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            report = json.loads(proc.stdout)
+            self.assertEqual(report["status"], "dry-run")
+            self.assertEqual(Path(report["project"]).resolve(), Path(tmp).resolve())
+
+    def test_plan_state_parser_builds_canonical_current_milestone_todos(self):
+        script = """
+import { parsePlan } from './src/plan-state.js';
+const state = parsePlan(`<!-- devo-plan-schema: 1 -->
+Plan ID: urn:uuid:test
+Updated: 2026-08-13
+Status: active
+### M1 — Core
+- [x] [M1-01] Finished
+  - Acceptance: Done
+  - Verification: pytest first
+  - Delivery: TDD
+  - Evidence: 1 passed
+  - Blocked: No
+### M2 — UI
+- [ ] [M2-01] Build view
+  - Acceptance: View renders
+  - Verification: npm test -- view
+  - Delivery: TDD
+  - Evidence: Not run.
+  - Blocked: No
+- [ ] [M2-02] Write guide
+  - Acceptance: Guide is accurate
+  - Verification: markdownlint README.md
+  - Delivery: direct
+  - Evidence: Not run.
+  - Blocked: No`);
+console.log(JSON.stringify(state));
+"""
+        proc = subprocess.run(["node", "--input-type=module", "--eval", script], cwd=ROOT, text=True, capture_output=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        state = json.loads(proc.stdout)
+        self.assertTrue(state["valid"])
+        self.assertEqual(state["milestone"], "M2 — UI")
+        self.assertEqual([item["content"].split("]")[0] + "]" for item in state["todos"]], ["[M2-01]", "[M2-02]"])
+        self.assertEqual(state["todos"][0]["priority"], "high")
+
+    def test_plan_state_rejects_unstructured_prose_and_command_injects_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "PLAN.md").write_text("<!-- devo-plan-schema: 1 -->\nPlan ID: prose-only\n## Milestones\n### M1\nDo work.\n")
+            script = f"""
+import plugin from './src/index.js';
+const hooks = await plugin({{ directory: {json.dumps(tmp)} }});
+const output = {{ parts: [] }};
+await hooks['command.execute.before']({{ command: 'devo-status', sessionID: 's', arguments: '' }}, output);
+console.log(JSON.stringify({{ tool: Boolean(hooks.tool.devo_plan_state), text: output.parts[0].text }}));
+"""
+            proc = subprocess.run(["node", "--input-type=module", "--eval", script], cwd=ROOT, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            result = json.loads(proc.stdout)
+            self.assertTrue(result["tool"])
+            self.assertIn("no structured plan items", result["text"])
+            self.assertIn("Do not infer state from native todos", result["text"])
+            self.assertIn("Acceptance: Observable result", result["text"])
+
+    def test_plan_state_accepts_unbulleted_fields_and_normalizes_manual_delivery(self):
+        script = """
+import { parsePlan } from './src/plan-state.js';
+const state = parsePlan(`<!-- devo-plan-schema: 1 -->
+Plan ID: urn:uuid:tolerant
+Updated: 2026-08-13
+Status: active
+### M2 — Service
+- [ ] [M2-01] Implement endpoint
+    Acceptance: Endpoint responds
+    Verification: pytest tests/test_api.py
+    Delivery: Manual
+    Evidence: Not run.
+    Blocked: No.`);
+console.log(JSON.stringify(state));
+"""
+        proc = subprocess.run(["node", "--input-type=module", "--eval", script], cwd=ROOT, text=True, capture_output=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        state = json.loads(proc.stdout)
+        self.assertTrue(state["valid"], state["errors"])
+        self.assertEqual(state["items"][0]["delivery"], "direct")
+        self.assertNotIn("format_example", state)
 
     def test_document_extractor_reads_docx_and_xlsx_with_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -281,6 +379,34 @@ console.log(JSON.stringify(results));
             report = json.loads(rerun.stdout)
             conflict = next(item for item in report["assets"] if item["asset_id"] == "skill.security")
             self.assertEqual(conflict["action"], "conflict")
+
+    def test_bootstrap_retires_only_unchanged_obsolete_managed_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "project"
+            project.mkdir()
+            self.assertEqual(self.run_bootstrap(project).returncode, 0)
+            receipt_path = project / ".opencode/local-engineering-install.json"
+            receipt = json.loads(receipt_path.read_text())
+            old = project / ".opencode/commands/debug.md"
+            old.write_text("managed old debug\n")
+            import hashlib
+            old_hash = hashlib.sha256(old.read_bytes()).hexdigest()
+            receipt["assets"].append({"asset_id": "command.debug", "path": ".opencode/commands/debug.md", "source_sha256": old_hash, "installed_sha256": old_hash})
+            receipt_path.write_text(json.dumps(receipt))
+            refreshed = self.run_bootstrap(project)
+            self.assertEqual(refreshed.returncode, 0, refreshed.stdout + refreshed.stderr)
+            self.assertFalse(old.exists())
+            retired = json.loads(refreshed.stdout)["retired_assets"]
+            self.assertIn({"asset_id": "command.debug", "path": ".opencode/commands/debug.md", "action": "remove"}, retired)
+
+            receipt = json.loads(receipt_path.read_text())
+            old.write_text("user-modified old debug\n")
+            receipt["assets"].append({"asset_id": "command.debug", "path": ".opencode/commands/debug.md", "source_sha256": old_hash, "installed_sha256": old_hash})
+            receipt_path.write_text(json.dumps(receipt))
+            preserved = self.run_bootstrap(project)
+            self.assertEqual(preserved.returncode, 0, preserved.stdout + preserved.stderr)
+            self.assertTrue(old.exists())
+            self.assertEqual(json.loads(preserved.stdout)["retired_assets"][0]["action"], "preserve-modified")
 
 
 if __name__ == "__main__":

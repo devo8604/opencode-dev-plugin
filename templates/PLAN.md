@@ -22,11 +22,12 @@ Describe the accepted project outcome.
 
 ### Milestone 1 — Define the first outcome
 
-- [ ] First bounded item
+- [ ] [M1-01] First bounded item
   - Acceptance: Observable behavior that must hold.
   - Verification: Exact test or check that proves it.
   - Delivery: TDD | direct
   - Evidence: Not run.
+  - Blocked: No.
 
 ## Current state
 

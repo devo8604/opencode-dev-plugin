@@ -26,6 +26,8 @@ explicitly uses the coordinator. Start OpenCode in a new project and run:
 ```
 
 The command performs the preview and installation from the current project.
+It uses the plugin's `devo_bootstrap_project` tool, so the target project does
+not need—and should not contain—a copy of `scripts/bootstrap.py`.
 Project-local skills become available after bootstrap; restart OpenCode if the
 current session does not refresh its skill catalog.
 
@@ -69,6 +71,20 @@ The coordinator keeps exactly one item in progress and completes it only after
 its targeted verification passes. It records exact verification evidence and
 current status in `PLAN.md`, allowing a new session to rebuild native todos.
 Trivial one-step work skips plan overhead.
+
+Native todos are session-scoped views, not durable state. Every planned item has
+a stable ID such as `M2-03`; `PLAN.md` is authoritative. At the start of a
+workflow command, the plugin parses the plan and supplies the exact current-
+milestone todo payload. To validate the plan and refresh a new session, run:
+
+```text
+/devo-status
+```
+
+Older free-form plans without structured item IDs are reported as invalid. Run
+`/devo-plan Refresh the existing plan into the structured format without losing
+completed evidence` once to migrate them. Native todo lists from older sessions
+are intentionally ignored because OpenCode stores them per session.
 
 ## Test-driven development
 
@@ -126,6 +142,8 @@ The bootstrapper:
 - identifies assets by logical ID plus SHA-256 content digest, not filename alone;
 - records installed content digests in `.opencode/local-engineering-install.json`;
 - skips identical files and safely upgrades files that still match their prior installed digest; and
+- removes obsolete managed files only when they still match their recorded
+  installed digest, preserving modified obsolete files;
 - stops before any write when a managed asset conflicts.
 
 After reviewing an exact conflict, `--force` can replace conflicting managed

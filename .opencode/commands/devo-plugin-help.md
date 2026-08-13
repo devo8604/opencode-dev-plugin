@@ -21,6 +21,7 @@ Cover:
    - `/devo-debug <failure>` proves root cause before repair.
    - `/devo-review <scope>` performs a narrow read-only review.
    - `/devo-security <scope>` traces concrete security failure paths.
+   - `/devo-status` validates `PLAN.md` and refreshes session todos.
    - `/devo-govcloud <request>` handles partition-aware AWS work.
    - `/devo-tdd <behavior>` uses enforced tester/coder RED-GREEN-RECHECK for code.
    - `/devo-plugin-help` shows this guide.
@@ -38,6 +39,8 @@ Cover:
    complete only after verification. Root `PLAN.md`, identified by its schema
    marker and Plan ID, preserves cross-session status and evidence. Small
    one-step work skips plan overhead.
+   Native todos are session-local views only; `/devo-status` rebuilds them from
+   stable plan item IDs and never trusts an older session list.
 8. Evidence contract: report changes, commands actually run, results, untested
    areas, and remaining concerns. Never call an unrun test successful.
 9. Dependency versions: preserve explicit/repository pins and fetch official

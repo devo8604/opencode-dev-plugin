@@ -7,10 +7,20 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { tool } from "@opencode-ai/plugin";
 import { enforceTddOwnership } from "./tdd-ownership.js";
+import { commandPlanContext, readPlanState } from "./plan-state.js";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SESSION_AGENTS = new Map();
 const execFileAsync = promisify(execFile);
+
+const planStateTool = tool({
+  description: "Read and validate the project PLAN.md, returning stable item IDs and the exact canonical native-todo payload for the current milestone. PLAN.md is authoritative; never merge older session todos.",
+  args: {},
+  async execute(_args, context) {
+    const state = await readPlanState(context.directory);
+    return { title: state.valid ? `Plan ${state.plan_id}` : "Invalid Devo plan", output: JSON.stringify(state, null, 2), metadata: { valid: state.valid, plan_id: state.plan_id } };
+  },
+});
 
 const extractDocumentTool = tool({
   description: "Extract bounded text from DOCX, XLSX, PPTX, ODT/ODS/ODP, PDF, CSV, JSON, XML/HTML, or plain-text files for summarization and analysis. Use this instead of reading binary office files. Output begins with extraction metadata and reports truncation.",
@@ -49,11 +59,41 @@ function body(path) {
 }
 
 function commandTemplate(name) {
-  const prompt = body(join(ROOT, ".opencode", "commands", `${name}.md`));
-  if (name !== "devo-bootstrap") return prompt;
-  const script = join(ROOT, "scripts", "bootstrap.py");
-  return `${prompt}\n\nToolkit bootstrap script: ${script}\nAlways run a dry-run first. If it has no conflicts, run the same command without --dry-run. The project being bootstrapped is the current OpenCode project unless the user supplies another path.`;
+  return body(join(ROOT, ".opencode", "commands", `${name}.md`));
 }
+
+const bootstrapProjectTool = tool({
+  description: "Preview or install the Devo workflow into a project using the plugin's own bootstrap script. The active OpenCode project is the default target; no script discovery is needed. Always preview first and install only when the report has no conflicts.",
+  args: {
+    target: tool.schema.string().default(".").describe("Target project path, relative to the active OpenCode project"),
+    action: tool.schema.enum(["preview", "install"]).default("preview"),
+    force: tool.schema.boolean().default(false).describe("Replace conflicting managed assets only after explicit approval"),
+  },
+  async execute(args, context) {
+    const candidate = resolve(context.directory, args.target);
+    const actual = await realpath(candidate);
+    const active = await realpath(context.directory);
+    const outside = relative(active, actual).startsWith("..") || isAbsolute(relative(active, actual));
+    if (outside) {
+      await context.ask({
+        permission: "external_directory",
+        patterns: [actual],
+        always: [actual],
+        metadata: { path: actual, operation: "bootstrap Devo workflow" },
+      });
+    }
+    const argv = [join(ROOT, "scripts", "bootstrap.py"), actual];
+    if (args.action === "preview") argv.push("--dry-run");
+    if (args.force) argv.push("--force");
+    try {
+      const { stdout } = await execFileAsync("python3", argv, { maxBuffer: 4_000_000, signal: context.abort });
+      return { title: `${args.action === "preview" ? "Previewed" : "Bootstrapped"} ${args.target}`, output: stdout.trim(), metadata: { target: actual, action: args.action } };
+    } catch (error) {
+      if (error?.stdout) return { title: `Bootstrap ${args.action} requires attention`, output: String(error.stdout).trim(), metadata: { target: actual, action: args.action, exit_code: error.code } };
+      throw error;
+    }
+  },
+});
 
 const AGENTS = {
   coordinator: {
@@ -64,6 +104,7 @@ const AGENTS = {
     permission: {
       todowrite: "allow",
       extract_document: "allow",
+      devo_plan_state: "allow",
       task: { "*": "deny", reviewer: "allow", worker: "ask", "tdd-tester": "allow", "tdd-coder": "allow" },
       webfetch: "ask",
       external_directory: "ask",
@@ -109,11 +150,12 @@ const COMMAND_DESCRIPTIONS = {
   "devo-plan": "Inspect the project and create bounded native todos without implementing.",
   "devo-review": "Review a change from a narrow fresh-context evidence bundle.",
   "devo-security": "Review scoped code for concrete security failure paths.",
+  "devo-status": "Validate durable plan state and refresh the current session todo view.",
   "devo-tdd": "Implement one code behavior with enforced tester/coder ownership and RED-GREEN-RECHECK.",
 };
 
-const LocalEngineeringPlugin = async () => ({
-  tool: { extract_document: extractDocumentTool },
+const LocalEngineeringPlugin = async (pluginInput = {}) => ({
+  tool: { extract_document: extractDocumentTool, devo_plan_state: planStateTool, devo_bootstrap_project: bootstrapProjectTool },
   config: async (config) => {
     config.agent ??= {};
     for (const [name, definition] of Object.entries(AGENTS)) config.agent[name] ??= definition;
@@ -133,6 +175,12 @@ const LocalEngineeringPlugin = async () => ({
   },
   "chat.message": async (input) => {
     if (input.agent) SESSION_AGENTS.set(input.sessionID, input.agent);
+  },
+  "command.execute.before": async (input, output) => {
+    if (!input.command.startsWith("devo-")) return;
+    if (input.command === "devo-plugin-help" || input.command === "devo-bootstrap") return;
+    const state = await readPlanState(pluginInput.directory ?? process.cwd());
+    output.parts.push({ type: "text", text: commandPlanContext(state), synthetic: true });
   },
   "tool.execute.before": async (input, output) => {
     enforceTddOwnership(SESSION_AGENTS.get(input.sessionID), input.tool, output.args);

@@ -62,6 +62,11 @@ the Devo plan schema marker and Plan ID. Native todos mirror only its current
 milestone. Update the plan after verified work, preserve its identity, and
 compress finished milestones into evidence-focused summaries.
 
+Each item has a stable ID and structured Acceptance, Verification, Delivery,
+Evidence, and Blocked fields. At command start, replace the session todo list
+with the plugin-generated canonical payload. Never merge or recover state from
+another session's native todos.
+
 ## Output and stop
 
 Report changes, checks run with actual result, and remaining concerns. Label

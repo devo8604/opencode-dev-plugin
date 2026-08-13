@@ -15,6 +15,9 @@ check off only the completed item; record the exact command and result; update
 Completed, Next, Blocked, Risks, and Updated. Never record an unrun check as
 evidence. If the file lacks the schema marker or Plan ID, do not treat it as the
 plan merely because it is named `PLAN.md`.
+Use only the plugin-generated canonical todo payload. Do not read project state
+from previous OpenCode sessions. Keep the stable item ID unchanged in PLAN.md
+and native todos.
 
 For an item that changes executable code behavior, also load `tdd` and run its
 tester-owned RED, coder-owned minimum GREEN, and RECHECK cycle. Do not use TDD

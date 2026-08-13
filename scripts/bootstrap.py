@@ -47,6 +47,13 @@ class CopyAction:
     status: str
 
 
+@dataclass(frozen=True)
+class RetireAction:
+    asset_id: str
+    target: Path
+    status: str
+
+
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -134,6 +141,29 @@ def plan_copies(project: Path, force: bool) -> tuple[list[CopyAction], list[Path
     return actions, conflicts
 
 
+def plan_retirements(project: Path, actions: list[CopyAction]) -> list[RetireAction]:
+    current = {item.asset_id for item in actions}
+    retired: list[RetireAction] = []
+    for identity, previous in load_receipt(project).items():
+        if identity in current:
+            continue
+        raw_path = previous.get("path")
+        if not isinstance(raw_path, str):
+            raise ValueError(f"cannot retire {identity}: receipt path is invalid")
+        relative = Path(raw_path)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError(f"cannot retire {identity}: receipt path escapes project")
+        target = project / relative
+        if not target.exists():
+            status = "absent"
+        elif target.is_file() and previous.get("installed_sha256") == digest(target):
+            status = "remove"
+        else:
+            status = "preserve-modified"
+        retired.append(RetireAction(identity, target, status))
+    return retired
+
+
 def receipt_document(project: Path, actions: list[CopyAction]) -> str:
     assets = []
     for item in actions:
@@ -210,6 +240,7 @@ def main() -> int:
 
     try:
         actions, conflicts = plan_copies(project, args.force)
+        retirements = plan_retirements(project, actions)
         config_status, config_text = merge_config(project)
         guidance_status, guidance_text = merge_guidance(project)
         durable_plan_status = plan_status(project)
@@ -229,6 +260,10 @@ def main() -> int:
             }
             for item in actions
         ],
+        "retired_assets": [
+            {"asset_id": item.asset_id, "path": str(item.target.relative_to(project)), "action": item.status}
+            for item in retirements
+        ],
         "config": config_status,
         "guidance": guidance_status,
         "plan": durable_plan_status,
@@ -246,6 +281,9 @@ def main() -> int:
         if item.status in {"create", "upgrade", "replace"}:
             item.target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(item.source, item.target)
+    for item in retirements:
+        if item.status == "remove":
+            item.target.unlink()
     if config_status == "update":
         write_text(project / "opencode.json", config_text)
     if guidance_status == "update":
