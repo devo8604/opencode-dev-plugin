@@ -29,8 +29,10 @@ prose, examples, formatting-only docs, or other non-code artifacts.
 7. Coordinator runs nearby regression checks and inspects the diff.
 8. Tester reviews test integrity and results. It may change tests only if the
    original test is demonstrably invalid, which starts a new RED cycle.
-9. Mark the plan item complete only after RECHECK passes. Leave the next plan
-   item pending and stop unless the user explicitly requested continuation.
+9. After RECHECK passes, call `devo_plan_complete` with the stable item ID and
+   RED/GREEN/regression evidence. Refresh native todos from its result. Leave
+   the next item pending and stop unless the user explicitly requested
+   continuation.
 
 ## Ownership
 

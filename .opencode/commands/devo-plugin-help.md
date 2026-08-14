@@ -15,15 +15,14 @@ Cover:
    large becomes independently verifiable small units.
 3. Commands with one-line examples:
    - `/devo-bootstrap .` installs project-local assets from the globally loaded plugin.
-   - `/devo-fix <bug>` makes a localized verified repair.
-   - `/devo-implement <feature>` delivers the next bounded step, using TDD for code behavior.
+   - `/devo-implement <bug, feature, or refactor>` delivers the next bounded step, using TDD for code behavior.
    - `/devo-plan <project or feature>` creates durable `PLAN.md` plus native todos.
    - `/devo-debug <failure>` proves root cause before repair.
    - `/devo-review <scope>` performs a narrow read-only review.
-   - `/devo-security <scope>` traces concrete security failure paths.
+   - `/devo-security <scope>` runs a bounded evidence-driven audit.
+     Add `deep` for three discovery lenses and one consolidated validation pass.
    - `/devo-status` validates `PLAN.md` and refreshes session todos.
    - `/devo-govcloud <request>` handles partition-aware AWS work.
-   - `/devo-tdd <behavior>` uses enforced tester/coder RED-GREEN-RECHECK for code.
    - `/devo-plugin-help` shows this guide.
 4. Agents: coordinator is the primary coder; reviewer is fresh-context and
    read-only; worker is optional and bounded; TDD tester owns executable tests

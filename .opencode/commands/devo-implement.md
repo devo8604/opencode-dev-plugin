@@ -1,9 +1,10 @@
 ---
-description: Implement a feature in bounded verified steps.
+description: Implement a bug fix, feature, or refactor in bounded verified steps.
 agent: coordinator
 subtask: false
 ---
-Use the core-workflow skill. Classify the task, plan only the next bounded steps,
+Use the core-workflow skill. Handle localized bug fixes, features, and refactors.
+Classify the task, plan only the next bounded steps,
 and use OpenCode's native todo list for medium or large work. If a plan already
 exists, select the next pending item instead of recreating it. Keep one item in
 progress, implement only that item, verify it, then mark it complete. Stop before
@@ -11,10 +12,14 @@ starting the following item unless the user explicitly asks to continue.
 
 When a valid root `PLAN.md` exists, use its Plan ID and current milestone as
 durable state. Reconcile native todos from it before work. After verification,
-check off only the completed item; record the exact command and result; update
-Completed, Next, Blocked, Risks, and Updated. Never record an unrun check as
-evidence. If the file lacks the schema marker or Plan ID, do not treat it as the
-plan merely because it is named `PLAN.md`.
+MUST call `devo_plan_complete` for only the verified stable item ID with the
+exact command and result (or exact non-command check and result). Use its returned todos to replace the
+native list before stopping or proceeding. The tool updates the checkbox,
+Evidence, Completed, Next, Updated, and final plan status. Never record an unrun
+check as evidence. If verification fails, leave the item pending and report the
+blocker without calling the completion tool. If the file lacks the schema
+marker or Plan ID, do not treat it as the plan merely because it is named
+`PLAN.md`.
 Use only the plugin-generated canonical todo payload. Do not read project state
 from previous OpenCode sessions. Keep the stable item ID unchanged in PLAN.md
 and native todos.

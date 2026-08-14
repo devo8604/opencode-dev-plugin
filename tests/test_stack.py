@@ -58,6 +58,8 @@ console.log(JSON.stringify(config));
         self.assertEqual(config["default_agent"], "build")
         self.assertEqual(config["agent"]["coordinator"]["mode"], "primary")
         self.assertEqual(config["agent"]["coordinator"]["permission"]["todowrite"], "allow")
+        self.assertEqual(config["agent"]["coordinator"]["permission"]["devo_plan_complete"], "allow")
+        self.assertEqual(config["agent"]["coordinator"]["permission"]["devo_security_report"], "allow")
         self.assertEqual(config["agent"]["reviewer"]["permission"]["edit"], "deny")
         self.assertEqual(config["agent"]["reviewer"]["permission"]["todowrite"], "deny")
         self.assertEqual(config["agent"]["tdd-tester"]["permission"]["bash"], "deny")
@@ -72,8 +74,8 @@ console.log(JSON.stringify(config));
         self.assertIn("devo-plan", config["command"])
         self.assertIn("native todo list", config["command"]["devo-plan"]["template"])
         self.assertIn("next pending item", config["command"]["devo-implement"]["template"])
-        self.assertIn("devo-tdd", config["command"])
-        self.assertIn("tdd-tester", config["command"]["devo-tdd"]["template"])
+        self.assertNotIn("devo-fix", config["command"])
+        self.assertNotIn("devo-tdd", config["command"])
         self.assertIn("devo-status", config["command"])
         for old_name in ["bootstrap", "debug", "fix", "govcloud", "implement", "plan", "review", "security", "tdd"]:
             self.assertNotIn(old_name, config["command"])
@@ -188,6 +190,54 @@ console.log(JSON.stringify(state));
         self.assertEqual(state["items"][0]["delivery"], "direct")
         self.assertNotIn("format_example", state)
 
+    def test_plan_completion_tool_records_evidence_and_advances_next_item(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "PLAN.md").write_text("""<!-- devo-plan-schema: 1 -->
+# Project Plan
+Plan ID: urn:uuid:advance
+Updated: 2026-08-12
+Status: active
+## Milestones
+### M1 — Core
+- [ ] [M1-01] First behavior
+  - Acceptance: First works
+  - Verification: pytest first
+  - Delivery: TDD
+  - Evidence: Not run.
+  - Blocked: No.
+- [ ] [M1-02] Second behavior
+  - Acceptance: Second works
+  - Verification: pytest second
+  - Delivery: TDD
+  - Evidence: Not run.
+  - Blocked: No.
+## Current state
+Completed: None.
+Next: First behavior.
+Blocked: None.
+Risks: None.
+""")
+            script = f"""
+import plugin from './src/index.js';
+const hooks = await plugin({{ directory: {json.dumps(tmp)} }});
+const result = await hooks.tool.devo_plan_complete.execute(
+  {{ item_id: 'M1-01', evidence: 'pytest first: 1 passed' }},
+  {{ directory: {json.dumps(tmp)} }}
+);
+console.log(result.output);
+"""
+            proc = subprocess.run(["node", "--input-type=module", "--eval", script], cwd=ROOT, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            state = json.loads(proc.stdout)
+            self.assertTrue(state["valid"], state["errors"])
+            self.assertEqual(state["items"][0]["status"], "completed")
+            self.assertEqual(state["items"][0]["evidence"], "pytest first: 1 passed")
+            self.assertEqual([todo["content"].split("]")[0] + "]" for todo in state["todos"]], ["[M1-02]"])
+            plan = Path(tmp, "PLAN.md").read_text()
+            self.assertIn("- [x] [M1-01] First behavior", plan)
+            self.assertIn("Completed: M1-01.", plan)
+            self.assertIn("Next: [M1-02] Second behavior.", plan)
+
     def test_document_extractor_reads_docx_and_xlsx_with_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -274,13 +324,12 @@ console.log(JSON.stringify(results));
 
     def test_implement_routes_code_behavior_through_tdd_plan_item(self):
         implement = (ROOT / ".opencode/commands/devo-implement.md").read_text()
-        tdd_command = (ROOT / ".opencode/commands/devo-tdd.md").read_text()
         tdd_skill = (ROOT / ".opencode/skills/tdd/SKILL.md").read_text()
         plan = (ROOT / ".opencode/commands/devo-plan.md").read_text()
         self.assertIn("changes executable code behavior", implement)
         self.assertIn("tester-owned RED", implement)
         self.assertIn("no meaningful automated test", implement)
-        self.assertIn("next pending executable-behavior item", tdd_command)
+        self.assertIn("next pending code-behavior", tdd_skill)
         self.assertIn("dependency-version evidence", tdd_skill)
         self.assertIn("Mark executable-behavior items for TDD", plan)
 
@@ -346,11 +395,60 @@ console.log(JSON.stringify(results));
     def test_plan_commands_require_content_identity_and_verified_updates(self):
         plan = (ROOT / ".opencode/commands/devo-plan.md").read_text()
         implement = (ROOT / ".opencode/commands/devo-implement.md").read_text()
-        tdd = (ROOT / ".opencode/commands/devo-tdd.md").read_text()
         self.assertIn("filename alone is not identity", plan)
         self.assertIn("Plan ID", implement)
         self.assertIn("exact command and result", implement)
-        self.assertIn("RED, GREEN, regression", tdd)
+        self.assertIn("RED/GREEN/regression evidence", (ROOT / ".opencode/skills/tdd/SKILL.md").read_text())
+
+    def test_security_command_is_bounded_evidence_driven_and_read_only(self):
+        command = (ROOT / ".opencode/commands/devo-security.md").read_text()
+        skill = (ROOT / ".opencode/skills/security/SKILL.md").read_text()
+        self.assertIn("standard", command)
+        self.assertIn("deep", command)
+        self.assertIn("remain read-only", command)
+        self.assertIn("Do not spawn", command)
+        self.assertIn("Threat model", skill)
+        self.assertIn("Validate skeptically", skill)
+        self.assertIn("Analyze attack path", skill)
+        self.assertIn("exactly three discovery lenses", skill)
+        self.assertIn("SEC-001", skill)
+        self.assertIn("Do not fix findings", skill)
+        self.assertIn("devo_security_report", command)
+        self.assertIn("Remediation plan", skill)
+
+    def test_security_report_tool_preserves_policy_and_updates_audit_by_identity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            security = Path(tmp, "SECURITY.md")
+            security.write_text("# Security Policy\n\nReport vulnerabilities privately.\n")
+            report = """## Scope
+backend/auth
+## Threat model
+Remote unauthenticated attacker.
+## Validated findings
+### SEC-001 Authorization bypass
+Evidence and failure path are recorded here.
+## Rejected candidates
+One candidate rejected because its guard is effective.
+## Remediation plan
+SEC-001: P0; add authorization guard; verify with an unauthorized request test.
+## Limitations
+Deployment configuration was unavailable.
+"""
+            script = f"""
+import plugin from './src/index.js';
+const hooks = await plugin({{ directory: {json.dumps(tmp)} }});
+const tool = hooks.tool.devo_security_report;
+await tool.execute({{ audit_id: 'SEC-AUDIT-AUTH', report: {json.dumps(report)} }}, {{ directory: {json.dumps(tmp)} }});
+await tool.execute({{ audit_id: 'SEC-AUDIT-AUTH', report: {json.dumps(report.replace('P0', 'P1'))} }}, {{ directory: {json.dumps(tmp)} }});
+console.log('done');
+"""
+            proc = subprocess.run(["node", "--input-type=module", "--eval", script], cwd=ROOT, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            content = security.read_text()
+            self.assertIn("Report vulnerabilities privately.", content)
+            self.assertEqual(content.count("devo-security-audit:SEC-AUDIT-AUTH:begin"), 1)
+            self.assertIn("SEC-001: P1", content)
+            self.assertNotIn("SEC-001: P0", content)
 
     def test_bootstrap_conflict_is_transactional_and_force_is_scoped(self):
         with tempfile.TemporaryDirectory() as tmp:

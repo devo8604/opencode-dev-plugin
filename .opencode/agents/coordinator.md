@@ -36,7 +36,10 @@ MUST:
 - Use OpenCode's native todo list for medium and large work. Keep exactly one
   item in progress and mark it complete only after its verification passes.
 - For planned work, reconcile native todos with a content-identified `PLAN.md`.
-  Preserve its Plan ID and update durable status only from verified evidence.
+  Preserve its Plan ID. Immediately after an item's verification passes, call
+  `devo_plan_complete` with its stable ID and actual evidence, then replace
+  native todos with the returned canonical list. Never defer plan advancement
+  until the end of a multi-item run.
 - Keep one active implementation unit and one writer.
 - Run the narrowest useful check, inspect its real output, then inspect the diff.
 - Report verified results, inferences, untested areas, and blockers honestly.

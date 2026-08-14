@@ -32,6 +32,9 @@ User request, repository guidance, worktree state, and acceptance criteria.
    cleanup and new dependencies unless evidence justifies them.
 7. **Verify.** Run the narrowest useful test or validator. Inspect output and
    diff. Expand to adjacent checks only after the focused check passes.
+   For a valid durable plan, immediately call `devo_plan_complete` with the
+   stable item ID and passing evidence, then refresh native todos from its
+   result. Do not batch plan updates at the end of multiple items.
 8. **Recover.** On failure, identify one likely cause, make one correction, and
    rerun. If the same approach fails again, revise the hypothesis or plan.
 9. **Review.** For medium, large, or risk-triggering changes, review acceptance,

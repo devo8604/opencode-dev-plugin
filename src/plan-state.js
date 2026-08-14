@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const MARKER = "<!-- devo-plan-schema: 1 -->";
@@ -94,6 +94,54 @@ export async function readPlanState(directory) {
     if (error?.code === "ENOENT") return { path, exists: false, valid: false, errors: ["PLAN.md does not exist"], format_example: FORMAT_EXAMPLE, items: [], todos: [] };
     throw error;
   }
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export async function completePlanItem(directory, itemId, evidence) {
+  const state = await readPlanState(directory);
+  if (!state.valid) throw new Error(`Cannot advance invalid PLAN.md: ${state.errors.join("; ")}`);
+  const item = state.items.find((candidate) => candidate.id === itemId);
+  if (!item) throw new Error(`Unknown plan item ID: ${itemId}`);
+  if (item.status === "completed") throw new Error(`Plan item ${itemId} is already completed`);
+  const compactEvidence = evidence.replace(/\s+/g, " ").trim();
+  if (!compactEvidence) throw new Error("Verification evidence is required");
+
+  const path = join(directory, "PLAN.md");
+  let text = await readFile(path, "utf8");
+  const escapedId = escapeRegExp(itemId);
+  const itemLine = new RegExp(`^- \\[ \\] \\[${escapedId}\\] `, "m");
+  if (!itemLine.test(text)) throw new Error(`Pending item line for ${itemId} was not found`);
+  text = text.replace(itemLine, `- [x] [${itemId}] `);
+
+  const lines = text.split(/\r?\n/);
+  const start = lines.findIndex((line) => new RegExp(`^- \\[x\\] \\[${escapedId}\\] `, "i").test(line));
+  let end = lines.length;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    if (/^(?:- \[[ xX]\] \[|###?\s+)/.test(lines[index])) {
+      end = index;
+      break;
+    }
+  }
+  const relativeEvidenceIndex = lines.slice(start + 1, end).findIndex((line) => /^\s+(?:-\s+)?Evidence:\s*/i.test(line));
+  if (relativeEvidenceIndex < 0) throw new Error(`Plan item ${itemId} has no Evidence field`);
+  const evidenceIndex = start + 1 + relativeEvidenceIndex;
+  const prefix = lines[evidenceIndex].match(/^(\s+(?:-\s+)?Evidence:\s*)/i)?.[1] ?? "  - Evidence: ";
+  lines[evidenceIndex] = `${prefix}${compactEvidence}`;
+  text = lines.join("\n");
+  text = text.replace(/^Updated:\s*.*$/m, `Updated: ${new Date().toISOString().slice(0, 10)}`);
+
+  const preview = parsePlan(text);
+  if (!preview.valid) throw new Error(`Completion would make PLAN.md invalid: ${preview.errors.join("; ")}`);
+  const completed = preview.items.filter((candidate) => candidate.status === "completed").map((candidate) => candidate.id);
+  const next = preview.items.find((candidate) => candidate.status !== "completed");
+  text = text.replace(/^Completed:\s*.*$/m, `Completed: ${completed.join(", ") || "None"}.`);
+  text = text.replace(/^Next:\s*.*$/m, `Next: ${next ? `[${next.id}] ${next.title}` : "None"}.`);
+  if (!next) text = text.replace(/^Status:\s*.*$/m, "Status: complete");
+  await writeFile(path, text, "utf8");
+  return readPlanState(directory);
 }
 
 export function commandPlanContext(state) {

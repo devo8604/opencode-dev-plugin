@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from "node:fs";
-import { realpath, stat } from "node:fs/promises";
+import { readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
 import { isAbsolute, relative, resolve } from "node:path";
@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { tool } from "@opencode-ai/plugin";
 import { enforceTddOwnership } from "./tdd-ownership.js";
-import { commandPlanContext, readPlanState } from "./plan-state.js";
+import { commandPlanContext, completePlanItem, readPlanState } from "./plan-state.js";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SESSION_AGENTS = new Map();
@@ -19,6 +19,47 @@ const planStateTool = tool({
   async execute(_args, context) {
     const state = await readPlanState(context.directory);
     return { title: state.valid ? `Plan ${state.plan_id}` : "Invalid Devo plan", output: JSON.stringify(state, null, 2), metadata: { valid: state.valid, plan_id: state.plan_id } };
+  },
+});
+
+const planCompleteTool = tool({
+  description: "Mark one verified PLAN.md item complete by stable ID, record actual verification evidence, recompute durable Completed/Next state, and return canonical remaining todos. Call only after the named verification has passed.",
+  args: {
+    item_id: tool.schema.string().describe("Stable plan item ID, for example M2-01"),
+    evidence: tool.schema.string().describe("Concise command/check and actual passing result; never an intended or unrun check"),
+  },
+  async execute(args, context) {
+    const state = await completePlanItem(context.directory, args.item_id, args.evidence);
+    return { title: `Completed ${args.item_id}`, output: JSON.stringify(state, null, 2), metadata: { valid: state.valid, plan_id: state.plan_id, item_id: args.item_id } };
+  },
+});
+
+const securityReportTool = tool({
+  description: "Persist one completed Devo security audit and remediation plan in root SECURITY.md while preserving policy and user-authored content outside that audit's identity markers.",
+  args: {
+    audit_id: tool.schema.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).describe("Stable audit identity, for example SEC-AUDIT-2026-08-13-AUTH"),
+    report: tool.schema.string().min(200).describe("Markdown containing Scope, Threat model, Validated findings, Rejected candidates, Remediation plan, and Limitations headings"),
+  },
+  async execute(args, context) {
+    const required = ["Scope", "Threat model", "Validated findings", "Rejected candidates", "Remediation plan", "Limitations"];
+    const missing = required.filter((heading) => !new RegExp(`^#{2,4}\\s+${heading}\\s*$`, "im").test(args.report));
+    if (missing.length) throw new Error(`Security report lacks required headings: ${missing.join(", ")}`);
+    const path = join(context.directory, "SECURITY.md");
+    let existing;
+    try {
+      existing = await readFile(path, "utf8");
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      existing = "# Security\n";
+    }
+    const begin = `<!-- devo-security-audit:${args.audit_id}:begin -->`;
+    const end = `<!-- devo-security-audit:${args.audit_id}:end -->`;
+    const section = `${begin}\n${args.report.trim()}\n${end}`;
+    const escapedId = args.audit_id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const prior = new RegExp(`<!-- devo-security-audit:${escapedId}:begin -->[\\s\\S]*?<!-- devo-security-audit:${escapedId}:end -->`, "m");
+    const updated = prior.test(existing) ? existing.replace(prior, section) : `${existing.trimEnd()}\n\n${section}\n`;
+    await writeFile(path, updated, "utf8");
+    return { title: `Wrote security audit ${args.audit_id}`, output: JSON.stringify({ path, audit_id: args.audit_id, updated_existing_audit: prior.test(existing) }, null, 2), metadata: { path, audit_id: args.audit_id } };
   },
 });
 
@@ -105,6 +146,8 @@ const AGENTS = {
       todowrite: "allow",
       extract_document: "allow",
       devo_plan_state: "allow",
+      devo_plan_complete: "allow",
+      devo_security_report: "allow",
       task: { "*": "deny", reviewer: "allow", worker: "ask", "tdd-tester": "allow", "tdd-coder": "allow" },
       webfetch: "ask",
       external_directory: "ask",
@@ -144,18 +187,16 @@ const COMMAND_DESCRIPTIONS = {
   "devo-bootstrap": "Safely bootstrap the local engineering workflow into the current project.",
   "devo-plugin-help": "Show a practical overview of the local engineering plugin and how to use it.",
   "devo-debug": "Diagnose failing tests or unclear behavior before changing code.",
-  "devo-fix": "Fix a localized bug with targeted verification.",
   "devo-govcloud": "Implement or review AWS GovCloud work with partition checks.",
-  "devo-implement": "Implement a feature in bounded verified steps.",
+  "devo-implement": "Implement a bug fix, feature, or refactor in bounded verified steps.",
   "devo-plan": "Inspect the project and create bounded native todos without implementing.",
   "devo-review": "Review a change from a narrow fresh-context evidence bundle.",
-  "devo-security": "Review scoped code for concrete security failure paths.",
+  "devo-security": "Run a bounded evidence-driven security audit in standard or deep mode.",
   "devo-status": "Validate durable plan state and refresh the current session todo view.",
-  "devo-tdd": "Implement one code behavior with enforced tester/coder ownership and RED-GREEN-RECHECK.",
 };
 
 const LocalEngineeringPlugin = async (pluginInput = {}) => ({
-  tool: { extract_document: extractDocumentTool, devo_plan_state: planStateTool, devo_bootstrap_project: bootstrapProjectTool },
+  tool: { extract_document: extractDocumentTool, devo_plan_state: planStateTool, devo_plan_complete: planCompleteTool, devo_security_report: securityReportTool, devo_bootstrap_project: bootstrapProjectTool },
   config: async (config) => {
     config.agent ??= {};
     for (const [name, definition] of Object.entries(AGENTS)) config.agent[name] ??= definition;

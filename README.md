@@ -70,6 +70,10 @@ alone is not treated as identity. Then execute one item:
 The coordinator keeps exactly one item in progress and completes it only after
 its targeted verification passes. It records exact verification evidence and
 current status in `PLAN.md`, allowing a new session to rebuild native todos.
+After each planned item's verification passes, the coordinator immediately
+calls `devo_plan_complete` to check off that stable ID, record actual evidence,
+recompute the next item, and refresh native todos. Failed or unrun checks never
+complete an item.
 Trivial one-step work skips plan overhead.
 
 Native todos are session-scoped views, not durable state. Every planned item has
@@ -88,18 +92,13 @@ are intentionally ignored because OpenCode stores them per session.
 
 ## Test-driven development
 
-`/devo-implement` uses TDD by default for executable code behavior. You can invoke
-the same single-behavior cycle directly:
-
-```text
-/devo-tdd Add per-IP rate limiting to the login endpoint.
-```
-
-When a native plan exists, `/devo-implement` or `/devo-tdd` selects the next pending code
-behavior, runs tester-owned RED, coder-owned minimum GREEN, and RECHECK, then
-completes only that plan item. Documentation, prose, and non-code configuration
-skip TDD. If no meaningful automated test exists, the coordinator records why
-and uses an explicit alternative check.
+`/devo-implement` uses TDD automatically for executable code behavior. When a
+native plan exists, it selects the next pending code behavior, runs tester-owned
+RED, coder-owned minimum GREEN, and RECHECK, then completes only that plan item.
+Documentation, prose, and non-code configuration skip TDD. If no meaningful
+automated test exists, the coordinator records why and uses an explicit
+alternative check. TDD remains an internal skill and mode rather than a
+separate user-facing command.
 
 The coordinator mediates a strict cycle:
 
@@ -199,7 +198,7 @@ triggers match the task.
 ### Fix a bug
 
 ```text
-/devo-fix The formatter drops the final character for an empty suffix.
+/devo-implement Fix the formatter dropping the final character for an empty suffix.
 ```
 
 Expected output: a localized change, targeted regression check, diff review,
@@ -247,7 +246,23 @@ does not edit unless the request also asks for a fix.
 /devo-security Review the upload endpoint for path traversal and authorization bugs.
 ```
 
-The security overlay traces attacker-controlled sources to sensitive sinks.
+The default standard mode performs a bounded read-only threat-model, discovery,
+validation, attack-path, and reporting pass. It separates candidates from
+validated findings and requires repository evidence for every reported issue.
+
+For a broader but still bounded audit:
+
+```text
+/devo-security deep Review backend/auth and its deployment configuration.
+```
+
+Deep mode uses exactly three discovery lenses followed by one consolidated
+validation pass. It does not recursively spawn specialists. Findings receive
+stable IDs such as `SEC-001`; pass selected IDs to `/devo-implement` for a
+separate remediation change. Every completed audit is persisted to root
+`SECURITY.md` with a stable Audit ID, findings, rejected-candidate summary,
+limitations, and a prioritized remediation plan. Existing policy and
+user-authored content outside marked audit sections is preserved.
 It does not scan live targets, access secrets, or claim compliance.
 
 ### Implement for AWS GovCloud
