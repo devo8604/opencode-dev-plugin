@@ -15,14 +15,18 @@ agents, recurse, edit files, create issues, or implement fixes. If the request
 asks for remediation, finish the audit first and tell the user to pass selected
 validated finding IDs to `/devo-implement`.
 
-Execute the skill phases in order: scope/policy, threat model, discovery,
-validation, attack-path analysis, report. Separate candidates from validated
-findings. Report only findings with repository evidence and a concrete failure
-path. Include reviewed scope and limitations even when no findings survive.
+Execute the skill phases in order: scope/policy, language and version detection,
+current guidance selection, threat model, discovery, validation, attack-path
+analysis, report. Load `research-current-docs`; never choose guide versions from
+memory. Separate candidates from validated findings. Report only findings with
+repository evidence and a concrete failure path. Include reviewed scope and
+limitations even when no findings survive.
 
 After analysis, call `devo_security_report` once with a stable Audit ID and the
-complete report. The report MUST contain headings named Scope, Threat model,
-Validated findings, Rejected candidates, Remediation plan, and Limitations.
+complete report. The report MUST contain headings named Scope, Guidance
+evidence, Threat model, Validated findings, Rejected candidates, Remediation
+plan, and Limitations. Guidance evidence records detected language/runtime,
+primary source, displayed guide version/date, retrieval date, and applicability.
 The remediation plan must map each validated finding ID to priority, bounded
 implementation steps, verification, dependencies, and residual risk. When no
 findings survive, write `None` under findings and remediation rather than

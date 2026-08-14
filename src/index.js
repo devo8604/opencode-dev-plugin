@@ -38,10 +38,10 @@ const securityReportTool = tool({
   description: "Persist one completed Devo security audit and remediation plan in root SECURITY.md while preserving policy and user-authored content outside that audit's identity markers.",
   args: {
     audit_id: tool.schema.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).describe("Stable audit identity, for example SEC-AUDIT-2026-08-13-AUTH"),
-    report: tool.schema.string().min(200).describe("Markdown containing Scope, Threat model, Validated findings, Rejected candidates, Remediation plan, and Limitations headings"),
+    report: tool.schema.string().min(200).describe("Markdown containing Scope, Guidance evidence, Threat model, Validated findings, Rejected candidates, Remediation plan, and Limitations headings"),
   },
   async execute(args, context) {
-    const required = ["Scope", "Threat model", "Validated findings", "Rejected candidates", "Remediation plan", "Limitations"];
+    const required = ["Scope", "Guidance evidence", "Threat model", "Validated findings", "Rejected candidates", "Remediation plan", "Limitations"];
     const missing = required.filter((heading) => !new RegExp(`^#{2,4}\\s+${heading}\\s*$`, "im").test(args.report));
     if (missing.length) throw new Error(`Security report lacks required headings: ${missing.join(", ")}`);
     const path = join(context.directory, "SECURITY.md");

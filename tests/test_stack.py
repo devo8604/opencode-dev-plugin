@@ -415,6 +415,11 @@ console.log(JSON.stringify(results));
         self.assertIn("Do not fix findings", skill)
         self.assertIn("devo_security_report", command)
         self.assertIn("Remediation plan", skill)
+        self.assertIn("language guide routing", skill)
+        self.assertIn("research-current-docs", command)
+        guides = (ROOT / ".opencode/skills/security/references/language-guides.md").read_text()
+        self.assertIn("OpenSSF Secure Coding Guide for Python", guides)
+        self.assertIn("A violated checklist rule is not itself a finding", guides)
 
     def test_security_report_tool_preserves_policy_and_updates_audit_by_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -422,6 +427,8 @@ console.log(JSON.stringify(results));
             security.write_text("# Security Policy\n\nReport vulnerabilities privately.\n")
             report = """## Scope
 backend/auth
+## Guidance evidence
+Python 3.12; OpenSSF Python guide; retrieved 2026-08-13.
 ## Threat model
 Remote unauthenticated attacker.
 ## Validated findings
@@ -449,6 +456,18 @@ console.log('done');
             self.assertEqual(content.count("devo-security-audit:SEC-AUDIT-AUTH:begin"), 1)
             self.assertIn("SEC-001: P1", content)
             self.assertNotIn("SEC-001: P0", content)
+
+    def test_bootstrap_assigns_nested_skill_references_unique_content_identities(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "project"
+            project.mkdir()
+            installed = self.run_bootstrap(project)
+            self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
+            receipt = json.loads((project / ".opencode/local-engineering-install.json").read_text())
+            identities = [item["asset_id"] for item in receipt["assets"]]
+            self.assertEqual(len(identities), len(set(identities)))
+            self.assertIn("skill.security.references.language-guides", identities)
+            self.assertTrue((project / ".opencode/skills/security/references/language-guides.md").is_file())
 
     def test_bootstrap_conflict_is_transactional_and_force_is_scoped(self):
         with tempfile.TemporaryDirectory() as tmp:

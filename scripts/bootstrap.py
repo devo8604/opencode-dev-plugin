@@ -79,7 +79,10 @@ def asset_id(source: Path) -> str:
         return "template.work-state"
     relative = source.relative_to(TOOLKIT / ".opencode")
     if relative.parts[0] == "skills":
-        return f"skill.{relative.parts[1]}"
+        if len(relative.parts) == 3 and relative.name == "SKILL.md":
+            return f"skill.{relative.parts[1]}"
+        nested = ".".join(Path(*relative.parts[2:]).with_suffix("").parts)
+        return f"skill.{relative.parts[1]}.{nested}"
     return f"{relative.parts[0][:-1]}.{source.stem}"
 
 

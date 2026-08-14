@@ -262,7 +262,11 @@ stable IDs such as `SEC-001`; pass selected IDs to `/devo-implement` for a
 separate remediation change. Every completed audit is persisted to root
 `SECURITY.md` with a stable Audit ID, findings, rejected-candidate summary,
 limitations, and a prioritized remediation plan. Existing policy and
-user-authored content outside marked audit sections is preserved.
+user-authored content outside marked audit sections is preserved. Before
+discovery, the workflow detects languages and pinned runtime versions, then
+loads only applicable current primary guidance. The report records each guide's
+version/date, URL, retrieval date, and applicability; supported findings may be
+mapped to guide rule IDs and CWE identifiers.
 It does not scan live targets, access secrets, or claim compliance.
 
 ### Implement for AWS GovCloud
