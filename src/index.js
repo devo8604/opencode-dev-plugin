@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,9 +9,11 @@ import { promisify } from "node:util";
 import { tool } from "@opencode-ai/plugin";
 import { enforceTddOwnership } from "./tdd-ownership.js";
 import { commandPlanContext, completePlanItem, readPlanState } from "./plan-state.js";
+import { inspectReadiness } from "./readiness.js";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SESSION_AGENTS = new Map();
+const VERIFICATIONS = new Map();
 const execFileAsync = promisify(execFile);
 
 const planStateTool = tool({
@@ -23,14 +26,65 @@ const planStateTool = tool({
 });
 
 const planCompleteTool = tool({
-  description: "Mark one verified PLAN.md item complete by stable ID, record actual verification evidence, recompute durable Completed/Next state, and return canonical remaining todos. Call only after the named verification has passed.",
+  description: "Mark one PLAN.md item complete using a one-use successful verification ID issued by devo_verify in the same session and project.",
   args: {
     item_id: tool.schema.string().describe("Stable plan item ID, for example M2-01"),
-    evidence: tool.schema.string().describe("Concise command/check and actual passing result; never an intended or unrun check"),
+    verification_id: tool.schema.string().uuid().describe("One-use ID returned by a successful devo_verify call"),
   },
   async execute(args, context) {
-    const state = await completePlanItem(context.directory, args.item_id, args.evidence);
+    const proof = VERIFICATIONS.get(args.verification_id);
+    if (!proof) throw new Error("Unknown, failed, expired, or already-used verification ID");
+    if (proof.session_id !== context.sessionID || proof.directory !== resolve(context.directory)) throw new Error("Verification ID belongs to another session or project");
+    VERIFICATIONS.delete(args.verification_id);
+    const evidence = `${proof.command} -> exit 0; ${proof.summary} (${proof.verified_at})`;
+    const state = await completePlanItem(context.directory, args.item_id, evidence);
     return { title: `Completed ${args.item_id}`, output: JSON.stringify(state, null, 2), metadata: { valid: state.valid, plan_id: state.plan_id, item_id: args.item_id } };
+  },
+});
+
+const verifyTool = tool({
+  description: "Run the exact project verification command and issue a one-use completion ID only when it exits successfully. Failed checks never produce completion evidence.",
+  args: {
+    command: tool.schema.string().min(1).describe("Exact non-interactive test, build, lint, or validation command"),
+    cwd: tool.schema.string().default(".").describe("Project-relative working directory"),
+    timeout_seconds: tool.schema.number().int().min(1).max(900).default(300),
+  },
+  async execute(args, context) {
+    const project = resolve(context.directory);
+    const cwd = resolve(project, args.cwd);
+    const outside = relative(project, cwd).startsWith("..") || isAbsolute(relative(project, cwd));
+    if (outside) throw new Error("Verification working directory must remain inside the project");
+    try {
+      const { stdout, stderr } = await execFileAsync("/bin/sh", ["-lc", args.command], {
+        cwd,
+        timeout: args.timeout_seconds * 1000,
+        maxBuffer: 4_000_000,
+        signal: context.abort,
+      });
+      const combined = `${stdout}${stderr}`.trim();
+      const summary = combined.slice(-2000) || "command completed without output";
+      const verificationId = randomUUID();
+      VERIFICATIONS.set(verificationId, {
+        session_id: context.sessionID,
+        directory: project,
+        command: args.command,
+        summary: summary.replace(/\s+/g, " "),
+        verified_at: new Date().toISOString(),
+      });
+      return { title: "Verification passed", output: JSON.stringify({ passed: true, exit_code: 0, verification_id: verificationId, command: args.command, output: combined }, null, 2), metadata: { passed: true, exit_code: 0, verification_id: verificationId } };
+    } catch (error) {
+      const combined = `${error?.stdout ?? ""}${error?.stderr ?? ""}`.trim();
+      return { title: "Verification failed", output: JSON.stringify({ passed: false, exit_code: Number.isInteger(error?.code) ? error.code : null, command: args.command, output: combined, error: error?.message }, null, 2), metadata: { passed: false, exit_code: error?.code ?? null } };
+    }
+  },
+});
+
+const readinessTool = tool({
+  description: "Inspect project verification readiness before implementation: VCS availability, missing test scripts/configuration, manifests, and container dependency drift risk.",
+  args: {},
+  async execute(_args, context) {
+    const result = await inspectReadiness(context.directory);
+    return { title: result.ready ? "Project readiness passed" : "Project readiness blocked", output: JSON.stringify(result, null, 2), metadata: { ready: result.ready } };
   },
 });
 
@@ -38,12 +92,20 @@ const securityReportTool = tool({
   description: "Persist one completed Devo security audit and remediation plan in root SECURITY.md while preserving policy and user-authored content outside that audit's identity markers.",
   args: {
     audit_id: tool.schema.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).describe("Stable audit identity, for example SEC-AUDIT-2026-08-13-AUTH"),
-    report: tool.schema.string().min(200).describe("Markdown containing Scope, Guidance evidence, Threat model, Validated findings, Rejected candidates, Remediation plan, and Limitations headings"),
+    report: tool.schema.string().min(200).describe("Markdown containing Scope, Guidance evidence, Threat model, Validated findings, Rejected candidates, Remediation plan, Implementation handoff, and Limitations headings"),
   },
   async execute(args, context) {
-    const required = ["Scope", "Guidance evidence", "Threat model", "Validated findings", "Rejected candidates", "Remediation plan", "Limitations"];
+    const required = ["Scope", "Guidance evidence", "Threat model", "Validated findings", "Rejected candidates", "Remediation plan", "Implementation handoff", "Limitations"];
     const missing = required.filter((heading) => !new RegExp(`^#{2,4}\\s+${heading}\\s*$`, "im").test(args.report));
     if (missing.length) throw new Error(`Security report lacks required headings: ${missing.join(", ")}`);
+    const findings = args.report.match(/^##\s+Validated findings\s*$([\s\S]*?)^##\s+/im)?.[1] ?? "";
+    const handoff = args.report.match(/^##\s+Implementation handoff\s*$([\s\S]*?)^##\s+/im)?.[1] ?? "";
+    const findingIds = [...new Set(findings.match(/\bSEC-\d{3,}\b/g) ?? [])];
+    const handoffIds = new Set(handoff.match(/\bSEC-\d{3,}\b/g) ?? []);
+    const unmapped = findingIds.filter((id) => !handoffIds.has(id));
+    if (unmapped.length) throw new Error(`Validated findings lack implementation handoff entries: ${unmapped.join(", ")}`);
+    if (findingIds.length === 0 && !/^\s*None[.\s]*$/i.test(handoff)) throw new Error("Implementation handoff must be None when no validated findings exist");
+    if (/status\s*:\s*resolved/i.test(handoff) && !/Verification evidence\s*:/i.test(handoff)) throw new Error("Resolved security handoff requires Verification evidence");
     const path = join(context.directory, "SECURITY.md");
     let existing;
     try {
@@ -147,6 +209,8 @@ const AGENTS = {
       extract_document: "allow",
       devo_plan_state: "allow",
       devo_plan_complete: "allow",
+      devo_verify: "allow",
+      devo_project_readiness: "allow",
       devo_security_report: "allow",
       task: { "*": "deny", reviewer: "allow", worker: "ask", "tdd-tester": "allow", "tdd-coder": "allow" },
       webfetch: "ask",
@@ -158,28 +222,28 @@ const AGENTS = {
     mode: "subagent",
     maxSteps: 16,
     prompt: body(join(ROOT, ".opencode", "agents", "reviewer.md")),
-    permission: { todowrite: "deny", edit: "deny", task: "deny", bash: { "*": "deny", "git diff*": "allow", "git status*": "allow" }, webfetch: "deny", external_directory: "deny" },
+    permission: { todowrite: "deny", edit: "deny", task: "deny", devo_verify: "deny", devo_plan_complete: "deny", devo_security_report: "deny", bash: { "*": "deny", "git diff*": "allow", "git status*": "allow" }, webfetch: "deny", external_directory: "deny" },
   },
   worker: {
     description: "Optional bounded worker for one independent investigation or implementation unit.",
     mode: "subagent",
     maxSteps: 20,
     prompt: body(join(ROOT, ".opencode", "agents", "worker.md")),
-    permission: { todowrite: "deny", task: "deny", webfetch: "deny", external_directory: "deny" },
+    permission: { todowrite: "deny", task: "deny", devo_verify: "deny", devo_plan_complete: "deny", devo_security_report: "deny", webfetch: "deny", external_directory: "deny" },
   },
   "tdd-tester": {
     description: "TDD test author restricted to code-test files and focused RED evidence.",
     mode: "subagent",
     maxSteps: 16,
     prompt: body(join(ROOT, ".opencode", "agents", "tdd-tester.md")),
-    permission: { todowrite: "deny", task: "deny", bash: "deny", edit: "allow", webfetch: "deny", external_directory: "deny" },
+    permission: { todowrite: "deny", task: "deny", bash: "deny", devo_verify: "deny", devo_plan_complete: "deny", devo_security_report: "deny", edit: "allow", webfetch: "deny", external_directory: "deny" },
   },
   "tdd-coder": {
     description: "TDD production coder restricted from test files and tasked with the minimum GREEN change.",
     mode: "subagent",
     maxSteps: 16,
     prompt: body(join(ROOT, ".opencode", "agents", "tdd-coder.md")),
-    permission: { todowrite: "deny", task: "deny", bash: "deny", edit: "allow", webfetch: "deny", external_directory: "deny" },
+    permission: { todowrite: "deny", task: "deny", bash: "deny", devo_verify: "deny", devo_plan_complete: "deny", devo_security_report: "deny", edit: "allow", webfetch: "deny", external_directory: "deny" },
   },
 };
 
@@ -196,7 +260,7 @@ const COMMAND_DESCRIPTIONS = {
 };
 
 const LocalEngineeringPlugin = async (pluginInput = {}) => ({
-  tool: { extract_document: extractDocumentTool, devo_plan_state: planStateTool, devo_plan_complete: planCompleteTool, devo_security_report: securityReportTool, devo_bootstrap_project: bootstrapProjectTool },
+  tool: { extract_document: extractDocumentTool, devo_project_readiness: readinessTool, devo_verify: verifyTool, devo_plan_state: planStateTool, devo_plan_complete: planCompleteTool, devo_security_report: securityReportTool, devo_bootstrap_project: bootstrapProjectTool },
   config: async (config) => {
     config.agent ??= {};
     for (const [name, definition] of Object.entries(AGENTS)) config.agent[name] ??= definition;
@@ -221,6 +285,19 @@ const LocalEngineeringPlugin = async (pluginInput = {}) => ({
     if (!input.command.startsWith("devo-")) return;
     if (input.command === "devo-plugin-help" || input.command === "devo-bootstrap") return;
     const state = await readPlanState(pluginInput.directory ?? process.cwd());
+    if (input.command === "devo-security" && !state.valid) {
+      output.parts.push({
+        type: "text",
+        text: [
+          "DEVO PLAN STATE (plugin-generated)",
+          "No valid durable plan is available. The security audit MUST proceed and write SECURITY.md first.",
+          "Before automatic remediation, create or repair content-identified PLAN.md with one bounded item per eligible SEC-* finding, then validate it and refresh native todos.",
+          `Existing plan errors: ${state.errors.join("; ")}`,
+        ].join("\n"),
+        synthetic: true,
+      });
+      return;
+    }
     output.parts.push({ type: "text", text: commandPlanContext(state), synthetic: true });
   },
   "tool.execute.before": async (input, output) => {

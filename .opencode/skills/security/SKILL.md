@@ -50,10 +50,20 @@ Scope, mode (`standard` by default or explicit `deep`), repository guidance,
    remediation plan mapping each finding ID to priority, bounded steps,
    dependencies, verification, and residual risk. Map findings to guide rule IDs
    and CWE only when evidence supports the mapping.
-8. **Persist.** Call `devo_security_report` once with a stable Audit ID. Write
+8. **Persist.** Call `devo_security_report` with a stable Audit ID. Write
    required headings: Scope, Guidance evidence, Threat model, Validated
-   findings, Rejected candidates, Remediation plan, and Limitations. Preserve
-   existing policy and user content outside the tool-managed audit markers.
+   findings, Rejected candidates, Remediation plan, Implementation handoff, and
+   Limitations. Give every finding handoff acceptance, likely files,
+   verification, constraints, and status. Preserve existing policy and user
+   content outside the tool-managed audit markers.
+9. **Remediate automatically.** After persisting the completed audit, load
+   `core-workflow` and `tdd`. Add eligible finding IDs to content-identified
+   `PLAN.md`, then execute them one at a time using the `/devo-implement`
+   inspect, RED, minimum GREEN, RECHECK, diff, and plan-completion contract.
+   Never return to discovery during this phase.
+10. **Checkpoint.** After each attempted finding, update the same Audit ID in
+    `SECURITY.md` with status `resolved`, `failed`, or `blocked` and actual test
+    evidence. Preserve unresolved remediation instructions for a later session.
 
 ## Modes
 
@@ -83,8 +93,12 @@ count and rejection reasons separately when useful.
 
 ## Stop
 
-Stop after the selected bounded pass and successful `SECURITY.md` write, or when
-evidence needed to validate a candidate is unavailable. Report reviewed scope,
-validated findings, rejected candidate count, remediation priorities, artifact
-path, and limitations. Do not fix findings during `/devo-security`; send
-selected IDs to `/devo-implement` as a separate change.
+Do not automatically remediate work requiring credentials, secret rotation,
+external or production mutation, destructive migration, an unapproved breaking
+contract, unresolved dependency evidence, or a material design choice. Mark it
+blocked with the missing authority or evidence.
+
+Stop after the audit is persisted and every eligible finding is resolved or
+concretely blocked. Report reviewed scope, validated findings, resolved and
+blocked IDs, rejected candidate count, artifact path, verification evidence,
+and limitations.

@@ -4,13 +4,23 @@ import { join } from "node:path";
 const MARKER = "<!-- devo-plan-schema: 1 -->";
 const ITEM = /^- \[([ xX])\] \[([A-Za-z0-9][A-Za-z0-9._-]*)\] (.+)$/;
 const FIELD = /^\s+(?:-\s+)?(Acceptance|Verification|Delivery|Evidence|Blocked):\s*(.*)$/i;
-const FORMAT_EXAMPLE = `### M1 — Milestone
+const FORMAT_EXAMPLE = `Updated: YYYY-MM-DD
+Status: active
+
+### M1 — Milestone
 - [ ] [M1-01] Bounded outcome
   - Acceptance: Observable result.
   - Verification: Exact test or check.
   - Delivery: TDD
   - Evidence: Not run.
-  - Blocked: No.`;
+  - Blocked: No.
+
+## Current state
+
+Completed: None.
+Next: [M1-01] Bounded outcome.
+Blocked: None.
+Risks: None.`;
 
 function normalizeDelivery(value) {
   const normalized = value.trim().toLowerCase();
@@ -27,6 +37,11 @@ export function parsePlan(text) {
   result.plan_id = id ?? null;
   result.updated = text.match(/^Updated:\s*(\S.*?)\s*$/m)?.[1] ?? null;
   result.status = text.match(/^Status:\s*(\S.*?)\s*$/m)?.[1] ?? null;
+  if (!result.updated) result.errors.push("missing Updated");
+  if (!result.status) result.errors.push("missing Status");
+  if (!text.includes("## Current state")) result.errors.push("missing Current state section");
+  if (!/^Completed:\s*.*$/m.test(text)) result.errors.push("missing canonical Completed state");
+  if (!/^Next:\s*.*$/m.test(text)) result.errors.push("missing canonical Next state");
 
   let currentMilestone = null;
   let activeMilestone = null;

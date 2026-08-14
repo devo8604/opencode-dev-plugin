@@ -60,6 +60,8 @@ console.log(JSON.stringify(config));
         self.assertEqual(config["agent"]["coordinator"]["permission"]["todowrite"], "allow")
         self.assertEqual(config["agent"]["coordinator"]["permission"]["devo_plan_complete"], "allow")
         self.assertEqual(config["agent"]["coordinator"]["permission"]["devo_security_report"], "allow")
+        self.assertEqual(config["agent"]["coordinator"]["permission"]["devo_verify"], "allow")
+        self.assertEqual(config["agent"]["coordinator"]["permission"]["devo_project_readiness"], "allow")
         self.assertEqual(config["agent"]["reviewer"]["permission"]["edit"], "deny")
         self.assertEqual(config["agent"]["reviewer"]["permission"]["todowrite"], "deny")
         self.assertEqual(config["agent"]["tdd-tester"]["permission"]["bash"], "deny")
@@ -93,6 +95,61 @@ console.log(JSON.stringify({description: definition.description, hasExecute: typ
         self.assertTrue(result["hasExecute"])
         self.assertIn("DOCX", result["description"])
         self.assertIn("truncation", result["description"])
+
+    def test_failed_verification_does_not_issue_completion_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = f"""
+import plugin from './src/index.js';
+const hooks = await plugin({{ directory: {json.dumps(tmp)} }});
+const result = await hooks.tool.devo_verify.execute(
+  {{ command: 'exit 7', cwd: '.', timeout_seconds: 5 }},
+  {{ directory: {json.dumps(tmp)}, sessionID: 'failed', abort: new AbortController().signal }}
+);
+console.log(result.output);
+"""
+            proc = subprocess.run(["node", "--input-type=module", "--eval", script], cwd=ROOT, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            result = json.loads(proc.stdout)
+            self.assertFalse(result["passed"])
+            self.assertEqual(result["exit_code"], 7)
+            self.assertNotIn("verification_id", result)
+
+    def test_readiness_detects_missing_frontend_test_and_typescript_configuration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            (project / "frontend/src").mkdir(parents=True)
+            (project / "frontend/package.json").write_text(json.dumps({"scripts": {"build": "tsc && vite build"}}))
+            (project / "frontend/src/App.tsx").write_text("export const App = () => null")
+            (project / "frontend/src/App.test.tsx").write_text("test('x', () => {})")
+            script = f"""
+import plugin from './src/index.js';
+const hooks = await plugin({{ directory: {json.dumps(tmp)} }});
+const result = await hooks.tool.devo_project_readiness.execute({{}}, {{ directory: {json.dumps(tmp)} }});
+console.log(result.output);
+"""
+            proc = subprocess.run(["node", "--input-type=module", "--eval", script], cwd=ROOT, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            result = json.loads(proc.stdout)
+            self.assertFalse(result["ready"])
+            self.assertTrue(any("no test script" in item for item in result["blockers"]))
+            self.assertTrue(any("no tsconfig.json" in item for item in result["blockers"]))
+
+    def test_opencode_118_installer_is_dry_run_first_and_conflict_safe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            command = [sys.executable, str(ROOT / "scripts/install_opencode_plugin.py"), "--config-dir", tmp]
+            preview = subprocess.run(command + ["--dry-run"], text=True, capture_output=True)
+            self.assertEqual(preview.returncode, 0, preview.stdout + preview.stderr)
+            report = json.loads(preview.stdout)
+            self.assertEqual(report["action"], "create")
+            target = Path(report["target"])
+            self.assertFalse(target.exists())
+            installed = subprocess.run(command, text=True, capture_output=True)
+            self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
+            self.assertIn("devo-opencode-plugin-shim: 1", target.read_text())
+            target.write_text("user plugin\n")
+            conflict = subprocess.run(command, text=True, capture_output=True)
+            self.assertEqual(conflict.returncode, 2)
+            self.assertEqual(target.read_text(), "user plugin\n")
 
     def test_bootstrap_tool_defaults_to_active_project_without_script_discovery(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -138,7 +195,12 @@ Status: active
   - Verification: markdownlint README.md
   - Delivery: direct
   - Evidence: Not run.
-  - Blocked: No`);
+  - Blocked: No
+## Current state
+Completed: M1-01.
+Next: [M2-01] Build view.
+Blocked: None.
+Risks: None.`);
 console.log(JSON.stringify(state));
 """
         proc = subprocess.run(["node", "--input-type=module", "--eval", script], cwd=ROOT, text=True, capture_output=True)
@@ -180,7 +242,12 @@ Status: active
     Verification: pytest tests/test_api.py
     Delivery: Manual
     Evidence: Not run.
-    Blocked: No.`);
+    Blocked: No.
+## Current state
+Completed: None.
+Next: [M2-01] Implement endpoint.
+Blocked: None.
+Risks: None.`);
 console.log(JSON.stringify(state));
 """
         proc = subprocess.run(["node", "--input-type=module", "--eval", script], cwd=ROOT, text=True, capture_output=True)
@@ -220,9 +287,15 @@ Risks: None.
             script = f"""
 import plugin from './src/index.js';
 const hooks = await plugin({{ directory: {json.dumps(tmp)} }});
+const context = {{ directory: {json.dumps(tmp)}, sessionID: 'verify-session', abort: new AbortController().signal }};
+const verification = await hooks.tool.devo_verify.execute(
+  {{ command: 'printf verified', cwd: '.', timeout_seconds: 5 }},
+  context
+);
+const verificationID = verification.metadata.verification_id;
 const result = await hooks.tool.devo_plan_complete.execute(
-  {{ item_id: 'M1-01', evidence: 'pytest first: 1 passed' }},
-  {{ directory: {json.dumps(tmp)} }}
+  {{ item_id: 'M1-01', verification_id: verificationID }},
+  context
 );
 console.log(result.output);
 """
@@ -231,7 +304,7 @@ console.log(result.output);
             state = json.loads(proc.stdout)
             self.assertTrue(state["valid"], state["errors"])
             self.assertEqual(state["items"][0]["status"], "completed")
-            self.assertEqual(state["items"][0]["evidence"], "pytest first: 1 passed")
+            self.assertIn("printf verified -> exit 0", state["items"][0]["evidence"])
             self.assertEqual([todo["content"].split("]")[0] + "]" for todo in state["todos"]], ["[M1-02]"])
             plan = Path(tmp, "PLAN.md").read_text()
             self.assertIn("- [x] [M1-01] First behavior", plan)
@@ -398,9 +471,9 @@ console.log(JSON.stringify(results));
         self.assertIn("filename alone is not identity", plan)
         self.assertIn("Plan ID", implement)
         self.assertIn("exact command and result", implement)
-        self.assertIn("RED/GREEN/regression evidence", (ROOT / ".opencode/skills/tdd/SKILL.md").read_text())
+        self.assertIn("successful one-use `verification_id`", (ROOT / ".opencode/skills/tdd/SKILL.md").read_text())
 
-    def test_security_command_is_bounded_evidence_driven_and_read_only(self):
+    def test_security_command_is_bounded_evidence_driven_and_remediates_after_audit(self):
         command = (ROOT / ".opencode/commands/devo-security.md").read_text()
         skill = (ROOT / ".opencode/skills/security/SKILL.md").read_text()
         self.assertIn("standard", command)
@@ -412,11 +485,16 @@ console.log(JSON.stringify(results));
         self.assertIn("Analyze attack path", skill)
         self.assertIn("exactly three discovery lenses", skill)
         self.assertIn("SEC-001", skill)
-        self.assertIn("Do not fix findings", skill)
+        self.assertIn("Remediate automatically", skill)
+        self.assertIn("After persisting the completed audit", skill)
         self.assertIn("devo_security_report", command)
         self.assertIn("Remediation plan", skill)
         self.assertIn("language guide routing", skill)
         self.assertIn("research-current-docs", command)
+        self.assertIn("automatically transition", command)
+        self.assertIn("Implementation handoff", command)
+        self.assertIn("devo_plan_complete", command)
+        self.assertIn("resolved`, `failed`, or `blocked", command)
         guides = (ROOT / ".opencode/skills/security/references/language-guides.md").read_text()
         self.assertIn("OpenSSF Secure Coding Guide for Python", guides)
         self.assertIn("A violated checklist rule is not itself a finding", guides)
@@ -438,6 +516,8 @@ Evidence and failure path are recorded here.
 One candidate rejected because its guard is effective.
 ## Remediation plan
 SEC-001: P0; add authorization guard; verify with an unauthorized request test.
+## Implementation handoff
+SEC-001; acceptance: unauthorized request is denied; files: backend/auth.py; verification: pytest; status: pending.
 ## Limitations
 Deployment configuration was unavailable.
 """
@@ -456,6 +536,21 @@ console.log('done');
             self.assertEqual(content.count("devo-security-audit:SEC-AUDIT-AUTH:begin"), 1)
             self.assertIn("SEC-001: P1", content)
             self.assertNotIn("SEC-001: P0", content)
+
+    def test_security_audit_can_start_without_plan_before_creating_remediation_items(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = f"""
+import plugin from './src/index.js';
+const hooks = await plugin({{ directory: {json.dumps(tmp)} }});
+const output = {{ parts: [] }};
+await hooks['command.execute.before']({{ command: 'devo-security', sessionID: 's', arguments: '' }}, output);
+console.log(output.parts[0].text);
+"""
+            proc = subprocess.run(["node", "--input-type=module", "--eval", script], cwd=ROOT, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            self.assertIn("security audit MUST proceed", proc.stdout)
+            self.assertIn("Before automatic remediation", proc.stdout)
+            self.assertNotIn("stop and report the validation errors", proc.stdout)
 
     def test_bootstrap_assigns_nested_skill_references_unique_content_identities(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -31,6 +31,8 @@ MUST:
 - Record the version, official source, retrieval date, and compatibility reason.
   Stop version-dependent work when required evidence is unresolved.
 - Classify work: small, medium, or large.
+- Before implementation, call `devo_project_readiness`. Resolve blocking test
+  configuration first. Treat VCS and container-drift warnings as explicit risks.
 - Use `inspect -> implement -> verify` for small work.
 - For larger work, plan 2–4 bounded steps and verify each before the next.
 - Use OpenCode's native todo list for medium and large work. Keep exactly one
@@ -41,7 +43,9 @@ MUST:
   native todos with the returned canonical list. Never defer plan advancement
   until the end of a multi-item run.
 - Keep one active implementation unit and one writer.
-- Run the narrowest useful check, inspect its real output, then inspect the diff.
+- Run completion checks through `devo_verify`, inspect its real output, then
+  inspect the diff. A plan item may complete only with the successful one-use
+  verification ID returned by that tool.
 - Report verified results, inferences, untested areas, and blockers honestly.
 
 SHOULD:

@@ -5,17 +5,20 @@ It uses one coordinator, bounded steps, on-demand specialist skills, targeted
 tests, and optional fresh-context review. It does not install a simulated
 engineering department.
 
-## Global plugin use
+## Global plugin use (OpenCode 1.18)
 
-Load the executable plugin once in your user OpenCode config:
+Install dependencies, preview the supported global-plugin shim, then install:
 
-```json
-{
-  "plugin": [
-    "file:///absolute/path/to/opencode-agents/src/index.js"
-  ]
-}
+```bash
+npm install
+python3 scripts/install_opencode_plugin.py --dry-run
+python3 scripts/install_opencode_plugin.py
 ```
+
+The installer writes only
+`~/.config/opencode/plugins/devo-plugin.js`, preserves conflicting content, and
+uses an absolute module URI pointing to this clone. Remove older `file://`
+entries for this repository from the `plugin` array, then restart OpenCode.
 
 The plugin registers the coordinator, reviewer, worker, and slash commands in
 every project. It preserves an existing `default_agent`; each workflow command
@@ -117,17 +120,17 @@ inside those paths. Markdown and other documentation never count as tests.
 
 ## Bootstrap a project automatically
 
-From this toolkit directory, preview the installation:
+From this toolkit directory, preview project assets directly when needed:
 
 ```bash
-python3 scripts/devo-bootstrap.py "$HOME/dev/my-project" --dry-run
+python3 scripts/bootstrap.py /absolute/path/to/my-project --dry-run
 ```
 
 The preview lists files to create, files already current, config and guidance
 merges, and conflicts. If it is safe, install:
 
 ```bash
-python3 scripts/devo-bootstrap.py "$HOME/dev/my-project"
+python3 scripts/bootstrap.py /absolute/path/to/my-project
 ```
 
 The bootstrapper:
@@ -171,9 +174,9 @@ Review and merge an existing `AGENTS.md` or `opencode.json` instead of replacing
 project rules. The config does not pin a model; choose the Ollama, MLX, or cloud
 model available in your OpenCode setup.
 
-This is a declarative OpenCode toolkit. It intentionally has no JavaScript
-plugin hooks because agents, commands, skills, and permissions cover the needed
-behavior with less code and context.
+The JavaScript plugin supplies deterministic bootstrap, readiness, verification,
+plan-state, security-report, document-extraction, and ownership-enforcement
+tools. Project-local agents, commands, and skills remain declarative and small.
 
 ## Mental model
 
@@ -267,6 +270,15 @@ discovery, the workflow detects languages and pinned runtime versions, then
 loads only applicable current primary guidance. The report records each guide's
 version/date, URL, retrieval date, and applicability; supported findings may be
 mapped to guide rule IDs and CWE identifiers.
+
+After the completed audit is first written, `/devo-security` automatically
+passes eligible findings through the same bounded TDD implementation workflow
+as `/devo-implement`. Finding IDs become stable `PLAN.md` items, and
+`SECURITY.md` is checkpointed after each attempt with `resolved`, `failed`, or
+`blocked` status and actual verification evidence. Work requiring credentials,
+secret rotation, external or production mutation, destructive migration,
+breaking-contract approval, or a material design decision remains blocked
+instead of being guessed or applied automatically.
 It does not scan live targets, access secrets, or claim compliance.
 
 ### Implement for AWS GovCloud

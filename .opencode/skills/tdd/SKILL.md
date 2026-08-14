@@ -14,7 +14,8 @@ prose, examples, formatting-only docs, or other non-code artifacts.
    item and preserves its acceptance criteria. Otherwise use the requested
    single behavior. Resolve required dependency-version evidence through
    `core-workflow` before writing a test.
-2. Coordinator inspects the behavior and finds the focused test command. Keep
+2. Coordinator calls `devo_project_readiness`, repairs any missing test runner
+   or configuration, inspects the behavior, and finds the focused test command. Keep
    the selected stable plan item as the single in-progress native todo. Track
    `RED`, `GREEN`, and `RECHECK` as evidence stages, not separate todos.
 3. Send the tester only the behavior, criteria, relevant code, and test
@@ -24,13 +25,13 @@ prose, examples, formatting-only docs, or other non-code artifacts.
    are invalid; return them to the tester for one correction.
 5. Send the coder the unchanged test, exact RED output, and relevant production
    code. The coder writes the minimum production change.
-6. Coordinator reruns the same test. If it fails, send the output to the coder
+6. Coordinator reruns the same test through `devo_verify`. If it fails, send the output to the coder
    for one correction; do not let the coder change the test.
 7. Coordinator runs nearby regression checks and inspects the diff.
 8. Tester reviews test integrity and results. It may change tests only if the
    original test is demonstrably invalid, which starts a new RED cycle.
 9. After RECHECK passes, call `devo_plan_complete` with the stable item ID and
-   RED/GREEN/regression evidence. Refresh native todos from its result. Leave
+   the successful one-use `verification_id`. Refresh native todos from its result. Leave
    the next item pending and stop unless the user explicitly requested
    continuation.
 
